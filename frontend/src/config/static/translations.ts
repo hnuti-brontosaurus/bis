@@ -4,7 +4,7 @@
 //
 // It is regenerated from backend/translation/{model,string}_translations.yaml
 // by backend/translation/generate_translations.py whenever the yamls change.
-// source-hash: e5c008df782d6697
+// source-hash: b2195fb05b31e8e4
 
 export const baseAddress = { _name: 'Adresa', _name_plural: 'Adresa' } as const
 
@@ -223,8 +223,8 @@ export const qualification = {
 } as const
 
 export const qualificationNote = {
-  _name: 'Poznámka ke kvalifikacím uživatele',
-  _name_plural: 'Poznámka ke kvalifikacím uživatele',
+  _name: 'Poznámka ke kvalifikacím',
+  _name_plural: 'Poznámka ke kvalifikacím',
   education_members_note: 'Poznámka',
 } as const
 
