@@ -4,7 +4,7 @@
 //
 // It is regenerated from backend/translation/{model,string}_translations.yaml
 // by backend/translation/generate_translations.py whenever the yamls change.
-// source-hash: 164d260a6e3b27cc
+// source-hash: 0131cae31c466d4d
 
 export const baseAddress = { _name: 'Adresa', _name_plural: 'Adresa' } as const
 
@@ -642,8 +642,8 @@ export const fundraisingCampaign = {
 } as const
 
 export const donorEvent = {
-  _name: 'Značka dárce',
-  _name_plural: 'Značka dárce',
+  _name: 'Událost kampaně',
+  _name_plural: 'Událost kampaně',
   user: 'Uživatel',
   event_type: 'Typ',
   campaign: 'Kampaň',
