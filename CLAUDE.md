@@ -627,6 +627,16 @@ mockups in `mockups/`). It shares no code with the cookbook.
 - **Camera:** a `BaseMap` with `remember-as` reopens where it was left in the
   tab (`map/camera.js`, sessionStorage), so going back to the map of areas,
   an area or a batch link from a box keeps the zoom.
+- **VueUse first:** a browser API or reactive helper that `@vueuse/core`
+  covers (storage, media queries, geolocation, debouncing) goes through it,
+  not through a wrapper of our own.
+- **The phone's position** is one app-wide watch (`composables/usePosition.js`,
+  VueUse's `useGeolocation` inside `createGlobalState`, so no unmount stops it):
+  every interactive `BaseMap` has a locate button and draws the dot, and the
+  watch stays on from page to page until that button turns it off. A batch
+  link turns it on itself, without moving the map. Browsers allow geolocation
+  only in a secure context, which the e2e origin `http://nginx` is not, so a
+  spec fakes `navigator.geolocation`.
 - **Map of areas** (`AreasMapView`, `/mapa/`) has two modes, `?mode=boxes` for
   managers only: area bubbles from the public endpoints, or every manageable box
   from `boxes/map/` (an unpaginated light serializer; the box page loads the

@@ -13,7 +13,6 @@ import BoxItem from "@/components/box/BoxItem.vue"
 import MapLegend from "@/components/map/MapLegend.vue"
 import MapPanelLayout from "@/components/map/MapPanelLayout.vue"
 import PlannedBoxes from "@/components/map/PlannedBoxes.vue"
-import PositionMarker from "@/components/map/PositionMarker.vue"
 import { boundsOf, distance } from "@/components/map/geometry.js"
 import { ACTIVE_STATUSES } from "@/composables/areaBoxes.js"
 import { checkResult } from "@/composables/boxes.js"
@@ -35,7 +34,8 @@ const link = useLinkStore()
 const router = useRouter()
 // whoami needs signal, and offline its failure would only be noise
 const auth = navigator.onLine ? useAuthStore() : null
-const position = usePosition()
+const { position, start: startTracking } = usePosition()
+startTracking()
 
 const map = shallowRef(null)
 const selectedId = ref(null)
@@ -168,7 +168,6 @@ const changeBatch = async (box, add) => {
         <BoxMarkers :boxes="greyed" passive />
         <PlannedBoxes :boxes="planned" />
         <BoxMarkers :boxes="markers" :selected-id="selectedId" @select="select" />
-        <PositionMarker :position="position" />
       </BaseMap>
     </template>
     <template #summary>

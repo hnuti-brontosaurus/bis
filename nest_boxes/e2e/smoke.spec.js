@@ -46,3 +46,33 @@ test("the theme toggle switches and remembers the theme", async ({ page }) => {
   await page.reload()
   expect(await background()).toBe("rgb(16, 22, 19)")
 })
+
+test("the map's locate button shows the phone's position and hides it again", async ({
+  page,
+}) => {
+  // http://nginx is not a secure context, so the browser's own geolocation
+  // would always be denied
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "geolocation", {
+      value: {
+        watchPosition: success => {
+          success({ coords: { latitude: 49.195, longitude: 16.608, accuracy: 5 } })
+          return 1
+        },
+        clearWatch: () => {},
+      },
+    })
+  })
+  await page.goto("/budky/mapa/")
+  const locate = page.getByRole("button", { name: "Ukázat moji polohu" })
+  await locate.click()
+  const marker = page.locator(".position-marker")
+  await expect(marker.locator(".dot")).toBeVisible()
+  // ±5 m is 13 px across once the map has flown to zoom 16
+  await expect
+    .poll(async () => (await marker.locator(".accuracy").boundingBox()).width)
+    .toBeGreaterThan(12)
+  await page.getByRole("button", { name: "Skrýt moji polohu" }).click()
+  await expect(page.locator(".position-marker")).toHaveCount(0)
+  await expect(locate).toHaveAttribute("aria-pressed", "false")
+})

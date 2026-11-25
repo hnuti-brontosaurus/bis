@@ -20,6 +20,25 @@
   border-top-color: var(--line);
 }
 
+.locate-button svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.maplibregl-ctrl-group .locate-button {
+  display: grid;
+  place-items: center;
+  color: var(--text);
+}
+
+.maplibregl-ctrl-group .locate-button.active {
+  color: var(--loc);
+}
+
 .marker-icon {
   width: 14px;
   height: 14px;
@@ -205,13 +224,29 @@
 }
 
 .position-marker {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--loc);
-  border: 3px solid var(--surface);
-  box-shadow: 0 0 0 8px var(--loc-ring);
+  width: 0;
+  height: 0;
   pointer-events: none;
+}
+
+.position-marker > * {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.position-marker .accuracy {
+  background: var(--loc-ring);
+  border: 1.5px solid var(--loc-ring-line);
+}
+
+.position-marker .dot {
+  width: 14px;
+  height: 14px;
+  background: var(--loc);
+  border: 2.5px solid var(--loc-rim);
+  box-shadow: 0 1px 3px var(--shadow-c);
 }
 
 /* The canvas takes focus on a click, for the arrow keys; any key then, Shift

@@ -10,14 +10,18 @@ import {
   watch,
 } from "vue"
 import { Map as MaplibreMap, NavigationControl } from "maplibre-gl"
+import { useMessage } from "naive-ui"
 
 import { recallCamera, rememberCamera } from "@/components/map/camera.js"
+import { LocateControl } from "@/components/map/LocateControl.js"
+import PositionMarker from "@/components/map/PositionMarker.vue"
 import { styleFor } from "@/components/map/mapStyle.js"
 import { terrainSources } from "@/components/map/terrain.js"
 import "@/components/map/maplibre.js"
 import { loadBaseStyle } from "@/components/map/baseStyle.js"
 import { CZECHIA_BOUNDS, MAP_ATTRIBUTION } from "@/config.js"
 import { palette } from "@/composables/theme.js"
+import { usePosition } from "@/composables/usePosition.js"
 
 const props = defineProps({
   bounds: { type: Array, default: () => CZECHIA_BOUNDS },
@@ -29,6 +33,8 @@ const props = defineProps({
 })
 
 const emit = defineEmits(["ready"])
+const message = useMessage()
+const { position, tracking, start: startTracking, stop: stopTracking } = usePosition()
 
 const container = ref(null)
 const map = shallowRef(null)
@@ -57,6 +63,29 @@ provide("map", {
 let resizeObserver = null
 let stopStyleWatch = null
 let stopInsetWatch = null
+let stopTrackingWatch = null
+
+// Turned on by the button, the map flies to the first fix; turned on by a
+// page (a batch link), it stays on the boxes
+let centerOnFix = false
+
+const toggleTracking = () => {
+  if (tracking.value) return stopTracking()
+  centerOnFix = true
+  startTracking({
+    onDenied: () =>
+      message.error("Prohlížeč polohu telefonu nepovolil. Povol ji v nastavení webu."),
+  })
+}
+
+watch(position, value => {
+  if (!value || !centerOnFix || !map.value) return
+  centerOnFix = false
+  map.value.easeTo({
+    center: value.coordinates,
+    zoom: Math.max(map.value.getZoom(), 16),
+  })
+})
 
 onMounted(async () => {
   baseStyle.value = await loadBaseStyle()
@@ -81,8 +110,14 @@ onMounted(async () => {
   if (remembered) map.value.jumpTo({ padding: { bottom: props.bottomInset } })
   if (props.rememberAs)
     map.value.on("moveend", () => rememberCamera(props.rememberAs, map.value))
-  if (props.interactive)
+  if (props.interactive) {
     map.value.addControl(new NavigationControl({ showCompass: false }))
+    const locateControl = new LocateControl(toggleTracking)
+    map.value.addControl(locateControl)
+    stopTrackingWatch = watch(tracking, active => locateControl.setActive(active), {
+      immediate: true,
+    })
+  }
   resizeObserver = new ResizeObserver(() => map.value.resize())
   resizeObserver.observe(container.value)
   // Camera moves work before "load", which waits for slow tiles too
@@ -106,6 +141,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   stopStyleWatch?.()
   stopInsetWatch?.()
+  stopTrackingWatch?.()
   resizeObserver?.disconnect()
   map.value?.remove()
 })
@@ -113,7 +149,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="container" class="map" data-testid="map">
-    <slot v-if="map" />
+    <template v-if="map">
+      <slot />
+      <PositionMarker v-if="interactive" :position="position" />
+    </template>
   </div>
 </template>
 
