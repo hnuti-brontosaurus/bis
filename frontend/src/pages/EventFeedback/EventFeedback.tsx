@@ -96,8 +96,8 @@ export const EventFeedback: FC = () => {
         <div>
           <MessageBox>{event.feedback_form?.after_submit_text}</MessageBox>
           <InfoBox>
-            Chceš práci Hnutí Brontosaurus finančním darem? Moc si toho vážíme.
-            Můžeš přispět na{' '}
+            Chceš práci Hnutí Brontosaurus ocenit finančním darem? Moc si toho
+            vážíme. Můžeš přispět na{' '}
             <ExternalButtonLink
               tertiary
               target="__blank"
