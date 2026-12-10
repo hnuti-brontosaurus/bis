@@ -788,7 +788,9 @@ def _jsonable(value):
 
 @strawberry.type
 class Query:
-    @strawberry.field
+    @strawberry.field(
+        description="Events (akce): dates, category, program, organizers, units, location, record of participants and hours, propagation, registration, feedback."
+    )
     def events(
         self,
         info: strawberry.types.Info,
@@ -799,11 +801,13 @@ class Query:
     ) -> list[EventType]:
         return _list(info, "events", filters, ordering, limit, offset)
 
-    @strawberry.field
+    @strawberry.field(description="One event by id; same type as `events`.")
     def event(self, info: strawberry.types.Info, event_id: int) -> EventType | None:
         return _permitted(info, Event).filter(id=event_id).first()
 
-    @strawberry.field
+    @strawberry.field(
+        description="Participants' feedback on events, with replies to the feedback form inquiries."
+    )
     def feedbacks(
         self,
         info: strawberry.types.Info,
@@ -814,7 +818,9 @@ class Query:
     ) -> list[EventFeedbackType]:
         return _list(info, "feedbacks", filters, ordering, limit, offset)
 
-    @strawberry.field
+    @strawberry.field(
+        description="Applications to events (přihlášky), with answers to the event questionnaire."
+    )
     def event_applications(
         self,
         info: strawberry.types.Info,
@@ -825,7 +831,9 @@ class Query:
     ) -> list[EventApplicationType]:
         return _list(info, "event_applications", filters, ordering, limit, offset)
 
-    @strawberry.field
+    @strawberry.field(
+        description="People: roles, memberships, qualifications, events they took part in or organized, applications, donor profile."
+    )
     def users(
         self,
         info: strawberry.types.Info,
@@ -836,7 +844,7 @@ class Query:
     ) -> list[UserType]:
         return _list(info, "users", filters, ordering, limit, offset)
 
-    @strawberry.field
+    @strawberry.field(description="Memberships in administration units per year.")
     def memberships(
         self,
         info: strawberry.types.Info,
@@ -847,7 +855,9 @@ class Query:
     ) -> list[MembershipType]:
         return _list(info, "memberships", filters, ordering, limit, offset)
 
-    @strawberry.field
+    @strawberry.field(
+        description="Donor profiles: donations, pledges, campaign history."
+    )
     def donors(
         self,
         info: strawberry.types.Info,
@@ -858,7 +868,7 @@ class Query:
     ) -> list[DonorType]:
         return _list(info, "donors", filters, ordering, limit, offset)
 
-    @strawberry.field
+    @strawberry.field(description="Individual donations with source and date.")
     def donations(
         self,
         info: strawberry.types.Info,
@@ -869,7 +879,7 @@ class Query:
     ) -> list[DonationType]:
         return _list(info, "donations", filters, ordering, limit, offset)
 
-    @strawberry.field
+    @strawberry.field(description="Volunteering opportunities (příležitosti).")
     def opportunities(
         self,
         info: strawberry.types.Info,
@@ -880,7 +890,9 @@ class Query:
     ) -> list[OpportunityType]:
         return _list(info, "opportunities", filters, ordering, limit, offset)
 
-    @strawberry.field
+    @strawberry.field(
+        description="Event locations (lokality) with program, accessibility and photos."
+    )
     def locations(
         self,
         info: strawberry.types.Info,
@@ -891,7 +903,9 @@ class Query:
     ) -> list[LocationType]:
         return _list(info, "locations", filters, ordering, limit, offset)
 
-    @strawberry.field
+    @strawberry.field(
+        description="Administration units (základní články, kluby), their boards, sub-units and general meetings."
+    )
     def administration_units(
         self,
         info: strawberry.types.Info,

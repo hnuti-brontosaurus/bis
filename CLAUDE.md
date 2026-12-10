@@ -391,6 +391,11 @@ no DPA) has only `is_bot`, the chatbot (business ChatGPT with a DPA) both.
   keeping the file private. `nightly` deletes them after 14 days.
 - `bis/tests/test_mcp_schema.py` requires every PII-named field to be tagged
   `personal()`. Add to `ALLOWED` only after deciding the field is not PII.
+- The server instructions carry only an index of the query roots (the
+  `Query` list fields and their `description`s) and the shared `aggregate`
+  part; the `schema` tool prints a root's SDL on demand (`bis/mcp_roots.py`).
+  A root's SDL stops at another root's type, printing it without its
+  relations. A new root needs a `description`, or the index shows `None`.
 
 ### Data sensitivity docs
 `/docs/` is a public page listing the business data of BIS field by field as

@@ -275,7 +275,9 @@ DJANGO_MCP_GLOBAL_SERVER_CONFIG = {
     "name": "bis-mcp",
     "instructions": (
         "BIS (Brontosaurus Information System) MCP server.\n\n"
-        "Use the `query` tool to execute GraphQL queries. Request only the fields you need.\n"
+        "Use the `query` tool to execute GraphQL queries. Before the first query on a root, "
+        "call `schema` with the roots it uses to get their types. "
+        "Request only the fields you need.\n"
         "DB joins are automatically optimized based on your query.\n\n"
         "COUNTING: use the `aggregate` root instead of listing rows, e.g.\n"
         '{aggregate(dataset: EVENTS, filters: {start__year: 2024}, groupBy: ["category__slug"], '

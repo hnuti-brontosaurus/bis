@@ -56,9 +56,9 @@ class BISTools(MCPToolset):
     ) -> dict | str:
         """Execute a GraphQL query against BIS data.
 
-        The schema exposes events, feedbacks, applications, users, memberships,
-        donors, donations, opportunities, locations and administration units,
-        plus an `aggregate` root for counts and sums. Health data is never
+        Call `schema` first for the roots the query uses; the server
+        instructions list them, plus an `aggregate` root for counts and sums.
+        Health data is never
         returned. Personal data (names, emails, phones, birthdays, addresses,
         notes) is returned only to accounts allowed to see it; elsewhere people
         appear as anonymous users with a birth year and region.
@@ -88,6 +88,24 @@ class BISTools(MCPToolset):
         except Exception as e:
             logger.exception("Failed MCP query")
             return f"Error: {type(e).__name__}: {e}"
+
+    def schema(self, roots: list[str]) -> str:
+        """The GraphQL schema (SDL) of the given query roots.
+
+        Ask for every root a query starts from, e.g. ["events"] or
+        ["events", "eventApplications"]. A type that is another root's is
+        printed without its own relations; ask for that root to follow them.
+
+        Args:
+            roots: Root names as listed in the server instructions.
+        """
+        from bis.mcp_roots import root_sdl
+        from bis.mcp_schema import schema
+
+        try:
+            return root_sdl(schema, roots)
+        except ValueError as e:
+            return f"Error: {e}"
 
     def logs(
         self,
@@ -212,7 +230,11 @@ class BISTools(MCPToolset):
                 if hasattr(err, "path") and err.path:
                     msg += f" [path: {'.'.join(str(p) for p in err.path)}]"
                 messages.append(msg)
-            return "GraphQL errors:\n" + "\n".join(f"- {m}" for m in messages)
+            return (
+                "GraphQL errors:\n"
+                + "\n".join(f"- {m}" for m in messages)
+                + "\nAn unknown field or type: call `schema` for the roots you query."
+            )
 
         if export:
             user_email, error = self._export_recipient(export_to)
@@ -246,9 +268,15 @@ class BISTools(MCPToolset):
         return result.data
 
 
-# Append GraphQL schema SDL to MCP server instructions so the LLM knows
-# which types and fields are available when writing queries.
+# The instructions carry only the index of roots and what all of them share;
+# the `schema` tool prints a root's types, so a client loads only those.
+from bis.mcp_roots import common_sdl, root_index  # noqa: E402
 from bis.mcp_schema import schema as _schema  # noqa: E402
 from mcp_server.djangomcp import global_mcp_server  # noqa: E402
 
-global_mcp_server.append_instructions("GRAPHQL SCHEMA:\n" + _schema.as_str())
+global_mcp_server.append_instructions(
+    "QUERY ROOTS (call `schema` with the ones you need before querying):\n"
+    + root_index(_schema)
+    + "\n\nSHARED SCHEMA:\n"
+    + common_sdl(_schema)
+)
