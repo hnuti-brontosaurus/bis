@@ -396,6 +396,23 @@ no DPA) has only `is_bot`, the chatbot (business ChatGPT with a DPA) both.
   part; the `schema` tool prints a root's SDL on demand (`bis/mcp_roots.py`).
   A root's SDL stops at another root's type, printing it without its
   relations. A new root needs a `description`, or the index shows `None`.
+- The game book, cookbook and nest boxes each add their part of the schema in
+  `<app>/mcp_schema.py` (`DATASETS`, `VISIBILITY`, a `Query` that
+  `bis/mcp_schema.py` merges; import those modules only through it) and their
+  write tools in `<app>/mcp.py` (autodiscovered `MCPToolset`s, every tool
+  prefixed with the app). Their rows follow the app's own permission module,
+  not BIS roles, so a bot sees only public games and recipes and no nest box
+  data at all. A relation that can reach a row the account may not see (a
+  game's private comments, a chef's private recipes, a batch's boxes moved to
+  another area) is a resolver over the visible rows, never a plain field: a
+  plain field shows hidden rows nested and enters `EXPOSED_FIELDS`, which makes
+  a filter through it an oracle. Batch tokens are never in the schema.
+- Writes are validated by the REST serializers, never a parallel copy: the
+  cookbook and nest box tools call their REST viewsets as the MCP user
+  (`APIRequestFactory` + `force_authenticate`), the game book tools use
+  `api.game_book.serializers.GameSerializer`, the one its future REST API
+  needs. Every tool has `validate_only`. Games and recipes are created
+  private; the docstrings tell the model to publish only when asked.
 
 ### Data sensitivity docs
 `/docs/` is a public page listing the business data of BIS field by field as
