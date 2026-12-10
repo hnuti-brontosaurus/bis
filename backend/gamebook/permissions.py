@@ -13,14 +13,16 @@ Writes:
   * Thumbs up, favourites, watching, comments: any signed-in user, on a game
     they can see.
 
-Editors are `BrontosaurusMovement.gamebook_editors` and superusers.
+Editors are `BrontosaurusMovement.gamebook_editors`, superusers and the bots.
 """
 
 from django.db.models import Q
 
 
 def is_editor(user):
-    return user.is_authenticated and (user.is_superuser or user.is_gamebook_editor)
+    return user.is_authenticated and (
+        user.is_superuser or user.is_gamebook_editor or user.is_bot
+    )
 
 
 def filter_visible_games(user, queryset):

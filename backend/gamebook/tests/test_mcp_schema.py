@@ -1,6 +1,9 @@
 import pytest
+from administration_units.models import AdministrationUnit
+from bis.helpers import paused_validation
 from bis.tests.test_mcp_datasets import every_field
 from bis.tests.test_mcp_visibility import make_bot, make_event, make_user
+from categories.models import AdministrationUnitCategory
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import RequestFactory
 from gamebook.models import Comment, CommentFile, GameFile, PlayedAt, PlayedAtFile
@@ -111,10 +114,70 @@ def test_games_follow_gamebook_visibility(
     assert (single["game"] is not None) == sees_private
 
 
-def test_bot_sees_only_public_games(run, movement, public_game, private_game):
+def test_bot_sees_every_game(run, movement, public_game, private_game):
     data = run("{ games { name } }", make_bot("bot@example.com"))
 
-    assert data["games"] == [{"name": public_game.name}]
+    assert {game["name"] for game in data["games"]} == {
+        public_game.name,
+        private_game.name,
+    }
+
+
+def errors(schema, query, user):
+    request = RequestFactory().get("/mcp")
+    request.user = user
+    context = {"request": request, "_export": False, "_export_qs": {}}
+    return [
+        str(error)
+        for error in schema.execute_sync(query, context_value=context).errors or []
+    ]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "{ games { contributor { id } } }",
+        "{ games { playedAt { event { name } } } }",
+        "{ games { administrationUnit { chairman { id } } } }",
+    ],
+)
+def test_core_data_is_not_reachable_from_games(schema, other_user, public_game, query):
+    assert (
+        "is core BIS data, not available to this account."
+        in errors(schema, query, other_user)[0]
+    )
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        '{ games(filters: {contributor__roles__slug: "director"}) { name } }',
+        '{ aggregate(dataset: GAMES, groupBy: ["contributor__birthday__year"]) }',
+    ],
+)
+def test_lookups_do_not_cross_into_core_data(schema, other_user, public_game, query):
+    assert (
+        "are core BIS data, not available to this account."
+        in errors(schema, query, other_user)[0]
+    )
+
+
+def test_games_name_their_unit(run, other_user, public_game):
+    with paused_validation():
+        unit = AdministrationUnit.objects.create(
+            name="ZČ Hry",
+            abbreviation="Hry",
+            is_for_kids=False,
+            category=AdministrationUnitCategory.objects.create(
+                name="Základní článek", slug="basic_section"
+            ),
+        )
+    public_game.administration_unit = unit
+    public_game.save()
+
+    data = run("{ games { administrationUnit { name } } }", other_user)
+
+    assert data["games"] == [{"administrationUnit": {"name": unit.name}}]
 
 
 @pytest.mark.parametrize(

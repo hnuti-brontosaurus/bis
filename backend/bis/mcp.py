@@ -57,7 +57,7 @@ class BISTools(MCPToolset):
         """Execute a GraphQL query against BIS data.
 
         Call `schema` first for the roots the query uses; the server
-        instructions list them, plus an `aggregate` root for counts and sums.
+        instructions list them.
         Health data is never
         returned. Personal data (names, emails, phones, birthdays, addresses,
         notes) is returned only to accounts allowed to see it; elsewhere people
@@ -268,15 +268,26 @@ class BISTools(MCPToolset):
         return result.data
 
 
-# The instructions carry only the index of roots and what all of them share;
-# the `schema` tool prints a root's types, so a client loads only those.
-from bis.mcp_roots import common_sdl, root_index  # noqa: E402
+# The instructions carry only the index of roots; the `schema` tool prints a
+# root's types, so a client loads only those.
+from bis.mcp_roots import root_index, root_names, root_type  # noqa: E402
+from bis.mcp_schema import CORE_DATASETS, TYPE_MODELS  # noqa: E402
 from bis.mcp_schema import schema as _schema  # noqa: E402
 from mcp_server.djangomcp import global_mcp_server  # noqa: E402
 
+
+def _is_core_root(name):
+    return TYPE_MODELS.get(root_type(_schema, name).name) in CORE_DATASETS.values()
+
+
+_core_roots = [name for name in root_names(_schema) if _is_core_root(name)]
+_open_roots = [name for name in root_names(_schema) if not _is_core_root(name)]
+
 global_mcp_server.append_instructions(
-    "QUERY ROOTS (call `schema` with the ones you need before querying):\n"
-    + root_index(_schema)
-    + "\n\nSHARED SCHEMA:\n"
-    + common_sdl(_schema)
+    "QUERY ROOTS (call `schema` with the ones you need before querying).\n"
+    "Game book, cookbook and nest boxes, for every account by the app's own "
+    "rules:\n"
+    + root_index(_schema, _open_roots)
+    + "\n\nCore BIS data, for the bot accounts only:\n"
+    + root_index(_schema, _core_roots)
 )

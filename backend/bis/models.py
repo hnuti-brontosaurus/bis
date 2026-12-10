@@ -407,7 +407,8 @@ class User(SearchMixin, AbstractBaseUser):
 
     @cached_property
     def is_editor(self):
-        return self.is_chef and self.chef.is_editor
+        """A cookbook editor. The bots are too, but writing needs a chef profile."""
+        return self.is_bot or (self.is_chef and self.chef.is_editor)
 
     @cached_property
     def can_see_all(self):

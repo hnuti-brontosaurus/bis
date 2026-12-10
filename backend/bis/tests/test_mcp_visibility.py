@@ -70,9 +70,10 @@ def test_bot_user_sees_all_events(permitted_events):
 
 
 @pytest.mark.django_db
-def test_regular_user_sees_only_permitted_events(permitted_events):
+def test_member_is_refused_core_data(permitted_events):
     make_event("Some other event")
 
     member = make_user("member@example.com")
 
-    assert set(permitted_events(make_info(member))) == set()
+    with pytest.raises(PermissionError, match="core BIS data"):
+        permitted_events(make_info(member))

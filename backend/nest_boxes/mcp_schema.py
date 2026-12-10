@@ -2,9 +2,9 @@
 
 Import it only through `bis.mcp_schema`, see the note there.
 
-Box locations are not public, so every root shows only the areas the account
-manages (`nest_boxes.permissions`). A bot has no roles and no units, so it is
-no manager and sees nothing here, unlike the core datasets.
+Box locations are not public, so the list roots show only the areas the
+account manages (`nest_boxes.permissions`); a bot manages every area. The
+statistics roots are the public figures of /budky/statistiky/, for everyone.
 
 A box moved to another area keeps its past batches and their checks, so the
 relations that can cross areas (a batch's boxes and checks, a box's batches, a
@@ -15,6 +15,8 @@ access to the boxes and are left out.
 
 import strawberry
 import strawberry_django
+from api.nest_boxes.views.public import _regions as public_regions
+from api.nest_boxes.views.public import _serialize_areas
 from bis.mcp_schema import (
     AdministrationUnitType,
     RegionType,
@@ -33,6 +35,11 @@ from categories.models import NestBoxType as NestBoxKind
 from django.db.models import Prefetch
 from nest_boxes.models import Area, Batch, Check, CheckPhoto, NestBox, NestBoxHistory
 from nest_boxes.permissions import manageable_areas
+from nest_boxes.statistics import (
+    default_season,
+    season_statistics,
+    statistics_by_season,
+)
 from strawberry import auto
 from strawberry.scalars import JSON
 from strawberry_django.optimizer import optimize
@@ -238,6 +245,27 @@ class BatchType:
 
 @strawberry.type
 class Query:
+    @strawberry.field(
+        description="Public nest box statistics of one season (July to June, named by its first year; default the current one once anything is checked in it): per area and in total, counts of boxes, cleaned, inspected, occupied, the previous season's and this season's states. typeIds narrows to box types."
+    )
+    def nest_box_statistics(
+        self, season: int | None = None, type_ids: list[int] | None = None
+    ) -> JSON:
+        season = default_season() if season is None else season
+        return _serialize_areas(season_statistics(season, type_ids or ()))
+
+    @strawberry.field(
+        description="Public nest box statistics of every season, per area: boxes, cleaned, inspected, occupied and bird_occupied, aligned with `seasons`, newest first. typeIds narrows to box types."
+    )
+    def nest_box_statistics_by_season(self, type_ids: list[int] | None = None) -> JSON:
+        return _serialize_areas(statistics_by_season(type_ids or ()))
+
+    @strawberry.field(
+        description="Public count of nest boxes in use per region (kraj), the ones abroad as one more region."
+    )
+    def nest_box_regions(self) -> JSON:
+        return public_regions()
+
     @strawberry.field(
         description="Nest box areas (budky) the account manages, with their unit, boxes and batches."
     )

@@ -25,22 +25,36 @@ def _query_fields(schema):
 
 @cache
 def _roots(schema):
-    """Root name -> (its object type, the Query fields returning it)."""
-    roots = {}
+    """Root name -> the Query fields it prints: a list field (it takes
+    `limit`) with the other fields returning its type, or any other field on
+    its own (`aggregate`)."""
     fields = _query_fields(schema)
+    lists = {
+        name: get_named_type(field.type)
+        for name, field in fields.items()
+        if field.args.get("limit") is not None
+    }
+    roots = {}
     for name, field in fields.items():
-        if field.args.get("limit") is not None:
-            roots[name] = (get_named_type(field.type), [])
-    for name, field in fields.items():
-        for root_type, root_fields in roots.values():
-            if get_named_type(field.type) is root_type:
-                root_fields.append(name)
+        owner = next(
+            (
+                root
+                for root, type_ in lists.items()
+                if get_named_type(field.type) is type_
+            ),
+            name,
+        )
+        roots.setdefault(owner, []).append(name)
     return roots
 
 
-def _common_field_names(schema):
-    owned = {name for _, fields in _roots(schema).values() for name in fields}
-    return [name for name in _query_fields(schema) if name not in owned]
+def _list_root_types(schema):
+    fields = _query_fields(schema)
+    return {
+        get_named_type(field.type).name
+        for field in fields.values()
+        if field.args.get("limit") is not None
+    }
 
 
 def _is_printed(type_):
@@ -76,22 +90,17 @@ def root_names(schema):
     return list(_roots(schema))
 
 
-def root_index(schema):
+def root_type(schema, name):
+    return get_named_type(_query_fields(schema)[_roots(schema)[name][0]].type)
+
+
+def root_index(schema, names):
     """One line per root, for the server instructions."""
     fields = _query_fields(schema)
-    return "\n".join(f"- {name}: {fields[name].description}" for name in _roots(schema))
-
-
-def common_sdl(schema):
-    """The Query fields that belong to no root (`aggregate`) and their types."""
-    names = _common_field_names(schema)
-    types = {}
-    for name in names:
-        field = _query_fields(schema)[name]
-        for type_ in [field.type, *(arg.type for arg in field.args.values())]:
-            types.update(_reachable(type_, stop=set()))
-    printed = [print_type(t) for t in types.values() if _is_printed(t)]
-    return "\n\n".join([_query_sdl(schema, names), *printed])
+    roots = _roots(schema)
+    return "\n".join(
+        f"- {name}: {fields[roots[name][0]].description}" for name in names
+    )
 
 
 def root_sdl(schema, names):
@@ -102,14 +111,14 @@ def root_sdl(schema, names):
         raise ValueError(
             f"Unknown roots {', '.join(unknown)}; choose from {', '.join(roots)}"
         )
-    root_types = {root_type.name for root_type, _ in roots.values()}
-    query_fields = [field for name in names for field in roots[name][1]]
+    list_types = _list_root_types(schema)
+    query_fields = [field for name in names for field in roots[name]]
     types = {}
-    for name in names:
-        root_type = roots[name][0]
-        types.update(_reachable(root_type, stop=root_types - {root_type.name}))
-        for field in query_fields:
-            for arg in _query_fields(schema)[field].args.values():
-                types.update(_reachable(arg.type, stop=set()))
+    for field_name in query_fields:
+        field = _query_fields(schema)[field_name]
+        own = get_named_type(field.type)
+        types.update(_reachable(own, stop=list_types - {own.name}))
+        for arg in field.args.values():
+            types.update(_reachable(arg.type, stop=set()))
     printed = [print_type(t) for t in types.values() if _is_printed(t)]
     return "\n\n".join([_query_sdl(schema, query_fields), *printed])

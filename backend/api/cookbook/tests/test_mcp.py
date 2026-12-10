@@ -14,7 +14,7 @@ from strawberry.utils.str_converters import to_camel_case
 
 from .conftest import _png_bytes
 
-ROOTS = ["recipes", "ingredients", "cookbook_chefs", "cookbook_categories"]
+ROOTS = ["recipes", "ingredients", "chefs", "cookbook_categories"]
 
 
 @pytest.fixture
@@ -118,8 +118,8 @@ def test_nested_relations_hide_private_recipes(
     public_recipe.original = private_recipe
     public_recipe.save()
 
-    data = run(chef_user, "{ cookbookChefs { name recipes { id } } }")
-    recipes = {row["name"]: row["recipes"] for row in data["cookbookChefs"]}
+    data = run(chef_user, "{ chefs { name recipes { id } } }")
+    recipes = {row["name"]: row["recipes"] for row in data["chefs"]}
     original = run(chef_user, "{ recipes { original { id } } }")
 
     assert recipes == {"Chef Tester": [{"id": str(public_recipe.id)}]}
@@ -157,8 +157,8 @@ def test_hidden_authors_stay_hidden(
     )
 
     assert _recipe_ids(run, other_chef_user) == set()
-    data = run(other_chef_user, "{ cookbookChefs { recipes { id } } }")
-    assert all(row["recipes"] == [] for row in data["cookbookChefs"])
+    data = run(other_chef_user, "{ chefs { recipes { id } } }")
+    assert all(row["recipes"] == [] for row in data["chefs"])
 
 
 @pytest.mark.parametrize(
@@ -183,7 +183,7 @@ def test_chef_email_is_personal(schema, recipe):
     bot = make_bot("bot@example.com")
     context = {"request": _request(bot), "_export": False, "_export_qs": {}}
 
-    result = schema.execute_sync("{ cookbookChefs { email } }", context_value=context)
+    result = schema.execute_sync("{ chefs { email } }", context_value=context)
 
     assert "personal data" in result.errors[0].message
 

@@ -27,6 +27,7 @@ from administration_units.models import (
     AdministrationUnitAddress,
     GeneralMeeting,
 )
+from bis.mcp_access import sees_core_data_over_mcp
 from bis.models import (
     Location,
     LocationPhoto,
@@ -86,7 +87,7 @@ from event.models import (
     VIPEventPropagation,
 )
 from feedback.models import EventFeedback, FeedbackForm, Inquiry, Reply
-from graphql import GraphQLError, ValidationRule
+from graphql import GraphQLError, ValidationRule, get_named_type
 from opportunities.models import OfferedHelp, Opportunity
 from other.models import UserTag
 from phonenumber_field.modelfields import PhoneNumberField
@@ -141,12 +142,26 @@ class _PersonalDataRule(ValidationRule):
             )
 
 
-class HidePersonalData(SchemaExtension):
+class _CoreDataRule(ValidationRule):
+    def enter_field(self, node, *args):
+        field = self.context.get_field_def()
+        model = field and TYPE_MODELS.get(get_named_type(field.type).name)
+        if model and is_core(model):
+            name = f"{self.context.get_parent_type().name}.{node.name.value}"
+            self.report_error(
+                GraphQLError(
+                    f"{name} is core BIS data, not available to this account.", node
+                )
+            )
+
+
+class AccessRules(SchemaExtension):
     def on_operation(self):
-        if not self.execution_context.context[
-            "request"
-        ].user.sees_personal_data_over_mcp:
+        user = self.execution_context.context["request"].user
+        if not user.sees_personal_data_over_mcp:
             self.execution_context.validation_rules += (_PersonalDataRule,)
+        if not sees_core_data_over_mcp(user):
+            self.execution_context.validation_rules += (_CoreDataRule,)
         yield
 
 
@@ -665,8 +680,38 @@ MASKED_ANSWERS = {
 DATE_TRANSFORMS = {"year", "iso_year", "quarter", "month", "week", "week_day", "day"}
 
 
+# Everyone signed in may query these; the rest is core BIS data, for the
+# accounts `sees_core_data_over_mcp` admits. Units and regions are public, so
+# an app's row may name them, but listing them is a core root all the same.
+OPEN_APP_LABELS = {
+    "gamebook",
+    "gamebook_categories",
+    "cookbook",
+    "cookbook_categories",
+    "nest_boxes",
+}
+OPEN_MODELS = {AdministrationUnit, AdministrationUnitCategory, Region}
+
+
+def is_core(model):
+    return model._meta.app_label not in OPEN_APP_LABELS and model not in OPEN_MODELS
+
+
+def _require_open(model, user):
+    if is_core(model) and not sees_core_data_over_mcp(user):
+        raise ValueError(
+            f"{model._meta.verbose_name_plural} are core BIS data, "
+            "not available to this account."
+        )
+
+
 def _permitted(info, model):
     user = info.context["request"].user
+    if model in CORE_DATASETS.values() and not sees_core_data_over_mcp(user):
+        raise PermissionError(
+            f"{model._meta.verbose_name_plural} are core BIS data, "
+            "not available to this account."
+        )
     queryset = model.objects.all()
     if model in VISIBILITY:
         return VISIBILITY[model](info.context["request"], queryset)
@@ -691,6 +736,7 @@ def _check_lookup(model, lookup, user):
             if not field.is_relation:
                 return
             model = field.related_model
+            _require_open(model, user)
         elif field and field.get_lookup(part):
             return
         else:
@@ -727,15 +773,19 @@ def list_rows(info, dataset, filters, ordering, limit, offset):
     return queryset[offset : offset + limit]
 
 
-def _exposed_fields(schema):
-    exposed = {}
+def _django_types(schema):
     for concrete in schema.schema_converter.type_map.values():
         type_ = getattr(concrete.definition, "origin", None)
         definition = getattr(type_, "__strawberry_django_definition__", None)
-        if definition is None:
-            continue
+        if definition is not None:
+            yield concrete.definition.name, type_, definition.model
+
+
+def _exposed_fields(schema):
+    exposed = {}
+    for _, type_, model in _django_types(schema):
         # value: whether the field is personal data
-        exposed[definition.model] = {
+        exposed[model] = {
             field.django_name: bool(field.metadata.get(PERSONAL))
             for field in type_.__strawberry_definition__.fields
             if field.base_resolver is None
@@ -773,6 +823,7 @@ def _aggregate_expression(model, path, user):
             raise ValueError(f"Invalid path {path}: {part} is not a model field")
         if field.is_relation:
             model = field.related_model
+            _require_open(model, user)
             continue
         if not rest or isinstance(field, JSONField):
             return F(path)
@@ -947,7 +998,9 @@ class CoreQuery:
     ) -> list[AdministrationUnitType]:
         return list_rows(info, "administration_units", filters, ordering, limit, offset)
 
-    @strawberry.field
+    @strawberry.field(
+        description="Counts, sums, averages, minimums and maximums over any list root's rows, optionally grouped."
+    )
     def aggregate(
         self,
         info: strawberry.types.Info,
@@ -1021,7 +1074,8 @@ Query = merge_types("Query", (CoreQuery, GamebookQuery, CookbookQuery, NestBoxes
 
 schema = strawberry.Schema(
     query=Query,
-    extensions=[DjangoOptimizerExtension, HidePersonalData],
+    extensions=[DjangoOptimizerExtension, AccessRules],
 )
 
 EXPOSED_FIELDS = _exposed_fields(schema)
+TYPE_MODELS = {name: model for name, _, model in _django_types(schema)}

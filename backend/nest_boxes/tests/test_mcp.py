@@ -172,23 +172,33 @@ def test_areas_are_visible_to_their_managers(
 
 
 @pytest.mark.parametrize("sees_personal_data", [False, True])
-def test_bots_see_no_boxes(run, movement, make_box, sees_personal_data):
+def test_bots_see_every_box(run, movement, make_box, other_area, sees_personal_data):
     make_box()
+    make_box("2", area=other_area)
     bot = make_bot("brontosaurus.bot@gmail.com", sees_personal_data)
 
+    data = run(bot, "{ nestBoxes { name } aggregate(dataset: NEST_BOXES) }")
+
+    assert len(data["nestBoxes"]) == 2
+    assert data["aggregate"] == [{"count": 2}]
+
+
+def test_statistics_are_public(run, stranger, pending_check):
+    pending_check.is_confirmed = True
+    pending_check.save()
+
     data = run(
-        bot,
-        "{ nestBoxAreas { id } nestBoxes { latitude } nestBoxChecks { id }"
-        " nestBoxBatches { id } aggregate(dataset: NEST_BOXES) }",
+        stranger,
+        "{ nestBoxStatistics(season: 2025) nestBoxStatisticsBySeason"
+        " nestBoxRegions nestBoxes { id } }",
     )
 
-    assert data == {
-        "nestBoxAreas": [],
-        "nestBoxes": [],
-        "nestBoxChecks": [],
-        "nestBoxBatches": [],
-        "aggregate": [{"count": 0}],
-    }
+    [row] = data["nestBoxStatistics"]["areas"]
+    assert row["area"]["name"] == pending_check.box.area.name
+    assert data["nestBoxStatistics"]["total"]["boxes"] == 1
+    assert data["nestBoxStatisticsBySeason"]["areas"]
+    assert sum(region["box_count"] for region in data["nestBoxRegions"]) == 1
+    assert data["nestBoxes"] == []
 
 
 @pytest.fixture
@@ -335,13 +345,13 @@ def test_create_box_needs_to_manage_the_area(request, tools_for, other_area, use
     assert not NestBox.objects.exists()
 
 
-def test_bot_cannot_change_boxes(tools_for, movement, make_box):
+def test_bot_changes_boxes(tools_for, movement, make_box):
     box = make_box()
     bot = make_bot("brontosaurus.bot@gmail.com")
 
     result = tools_for(bot).nest_boxes_update_box(str(box.pk), {"note": "x"})
 
-    assert result.startswith("Error:\n- detail: ")
+    assert result["note"] == "x"
 
 
 def test_update_box_records_history(tools_for, board_member, make_box):
@@ -418,81 +428,90 @@ def test_move_boxes_needs_to_manage_the_target(
     assert NestBox.objects.get(pk=box.pk).area == other_area
 
 
-FOUND_CHECK = {
-    "date": "2025-11-01",
-    "found": "found",
-    "cleaning": "cleaned",
-    "contents": ["nothing"],
-    "box_left": "needs_repair",
-}
-
-
-def test_record_check_confirms_it_and_applies_it(tools_for, units_budkar, make_box):
-    box = make_box()
-
-    result = tools_for(units_budkar).nest_boxes_record_check(
-        FOUND_CHECK | {"box_id": str(box.pk)}
+@pytest.fixture
+def pending_check(batch):
+    return Check.objects.create(
+        box=batch.boxes.get(),
+        batch=batch,
+        date=date(2025, 11, 1),
+        made_at=made_at(10),
+        found=Check.Found.FOUND,
+        cleaning=Check.Cleaning.CLEANED,
+        contents=[Check.Content.NOTHING],
+        box_left=Check.BoxLeft.NEEDS_REPAIR,
     )
 
-    box.refresh_from_db()
-    check = Check.objects.get(pk=result["id"])
-    assert check.is_confirmed and check.entered_by == units_budkar
-    assert box.status == NestBox.Status.NEEDS_REPAIR
+
+def test_update_check_corrects_it(tools_for, board_member, pending_check):
+    result = tools_for(board_member).nest_boxes_update_check(
+        str(pending_check.pk), {"box_left": "fine"}
+    )
+
+    pending_check.refresh_from_db()
+    assert result["box_left"] == pending_check.box_left == Check.BoxLeft.FINE
     assert not {"entered_by", "confirmed_by", "volunteer_nickname"} & set(result)
 
 
-def test_record_check_follows_the_check_form(tools_for, units_budkar, make_box):
-    box = make_box()
-
-    result = tools_for(units_budkar).nest_boxes_record_check(
-        {"box_id": str(box.pk), "date": "2025-11-01", "found": "not_found"}
-        | {"contents": [], "cleaning": "cleaned"}
+def test_update_check_follows_the_check_form(tools_for, board_member, pending_check):
+    result = tools_for(board_member).nest_boxes_update_check(
+        str(pending_check.pk), {"found": "not_found"}
     )
 
-    assert result == (
-        "Error:\n- note: Napiš, proč.\n- cleaning: Tady se nic nevyplňuje."
-    )
-    assert not Check.objects.exists()
+    assert result.startswith("Error:\n- note: Napiš, proč.")
+    pending_check.refresh_from_db()
+    assert pending_check.found == Check.Found.FOUND
 
 
-def test_record_check_validate_only(tools_for, units_budkar, make_box):
-    box = make_box()
-
-    result = tools_for(units_budkar).nest_boxes_record_check(
-        FOUND_CHECK | {"box_id": str(box.pk)}, validate_only=True
+def test_update_check_validate_only(tools_for, board_member, pending_check):
+    result = tools_for(board_member).nest_boxes_update_check(
+        str(pending_check.pk), {"box_left": "fine"}, validate_only=True
     )
 
-    box.refresh_from_db()
+    pending_check.refresh_from_db()
     assert result["validate_only"] == "nothing was saved"
-    assert not Check.objects.exists()
-    assert box.status == NestBox.Status.IN_USE
+    assert pending_check.box_left == Check.BoxLeft.NEEDS_REPAIR
 
 
-def test_record_check_corrects_a_check(tools_for, units_budkar, make_box):
-    box = make_box()
-    tools = tools_for(units_budkar)
-    check_id = tools.nest_boxes_record_check(FOUND_CHECK | {"box_id": str(box.pk)})[
-        "id"
-    ]
-
-    again = tools.nest_boxes_record_check(FOUND_CHECK | {"box_id": str(box.pk)})
-    corrected = tools.nest_boxes_record_check({"box_left": "fine"}, check_id=check_id)
-
-    box.refresh_from_db()
-    assert again.startswith("Error:\n- date: Budka už má v této sezóně kontrolu")
-    assert corrected["box_left"] == "fine"
-    assert box.status == NestBox.Status.IN_USE
-
-
-def test_record_check_needs_to_manage_the_box(tools_for, other_board_member, make_box):
-    box = make_box()
-
-    result = tools_for(other_board_member).nest_boxes_record_check(
-        FOUND_CHECK | {"box_id": str(box.pk)}
+def test_update_check_needs_to_manage_the_box(
+    tools_for, other_board_member, pending_check
+):
+    result = tools_for(other_board_member).nest_boxes_update_check(
+        str(pending_check.pk), {"box_left": "fine"}
     )
 
     assert result.startswith("Error:\n- detail: ")
-    assert not Check.objects.exists()
+
+
+def test_confirm_check_applies_it(tools_for, board_member, pending_check):
+    tools = tools_for(board_member)
+
+    dry_run = tools.nest_boxes_confirm_check(str(pending_check.pk), validate_only=True)
+    still_pending = not Check.objects.get(pk=pending_check.pk).is_confirmed
+    tools.nest_boxes_confirm_check(str(pending_check.pk))
+
+    pending_check.refresh_from_db()
+    assert dry_run["validate_only"] == "nothing was saved" and still_pending
+    assert pending_check.is_confirmed
+    assert pending_check.box.status == NestBox.Status.NEEDS_REPAIR
+
+
+def test_confirm_batch_confirms_its_checks(tools_for, board_member, pending_check):
+    tools_for(board_member).nest_boxes_confirm_batch(pending_check.batch_id)
+
+    pending_check.refresh_from_db()
+    assert pending_check.is_confirmed
+
+
+def test_confirm_batch_needs_to_manage_the_area(
+    tools_for, other_board_member, pending_check
+):
+    result = tools_for(other_board_member).nest_boxes_confirm_batch(
+        pending_check.batch_id
+    )
+
+    assert result.startswith("Error:\n- detail: ")
+    pending_check.refresh_from_db()
+    assert not pending_check.is_confirmed
 
 
 def test_open_batch_shows_no_token(tools_for, board_member, area, make_box):

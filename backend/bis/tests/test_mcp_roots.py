@@ -16,9 +16,9 @@ def schema(db):
 
 
 def test_every_type_is_printed_for_some_root(schema):
-    from bis.mcp_roots import common_sdl, root_names, root_sdl
+    from bis.mcp_roots import root_names, root_sdl
 
-    sdl = common_sdl(schema) + "\n" + root_sdl(schema, root_names(schema))
+    sdl = root_sdl(schema, root_names(schema))
     printed = set(re.findall(r"^(?:type|enum|scalar|input) (\w+)", sdl, re.MULTILINE))
     missing = [
         name
@@ -31,9 +31,9 @@ def test_every_type_is_printed_for_some_root(schema):
 
 
 def test_every_root_is_described(schema):
-    from bis.mcp_roots import root_index
+    from bis.mcp_roots import root_index, root_names
 
-    assert "None" not in root_index(schema)
+    assert "None" not in root_index(schema, root_names(schema))
 
 
 def test_a_root_prints_another_root_type_without_its_relations(schema):
@@ -52,3 +52,13 @@ def test_unknown_root_is_rejected(schema):
 
     with pytest.raises(ValueError, match="choose from"):
         root_sdl(schema, ["no_such_root"])
+
+
+def test_a_field_of_no_list_root_is_a_root_of_its_own(schema):
+    from bis.mcp_roots import root_sdl
+
+    aggregate = root_sdl(schema, ["aggregate"])
+
+    assert "aggregate(dataset: Dataset!" in aggregate
+    assert "enum Dataset" in aggregate
+    assert "type EventType" not in aggregate

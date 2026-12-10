@@ -135,37 +135,41 @@ class NestBoxTools(MCPToolset):
             {"box_ids": box_ids, "area_id": area_id},
         )
 
-    def nest_boxes_record_check(
-        self,
-        fields: dict,
-        check_id: str | None = None,
-        validate_only: bool = False,
+    def nest_boxes_update_check(
+        self, check_id: str, fields: dict, validate_only: bool = False
     ) -> dict | str:
-        """Record your own check of a box, or with check_id correct a check.
+        """Correct a check a volunteer or manager entered, before or after
+        confirming it. Checks are recorded in the app, not here.
 
-        A box has one check per season (July to June); a new check is
-        confirmed at once and applied to the box, unless it names a batch_id.
-        fields: box_id, date, found (found, not_found, not_reached), contents
-        (always given, empty unless found); a box not found or not reached
-        needs only a `note` saying why. A found box
-        needs cleaning (cleaned, not_cleaned), not_cleaned_reason_id when not
-        cleaned, contents (list of nothing, bird_nest, other_animal, unknown),
-        occupant_ids when occupied, eggs_left, dead_birds and breeding_note
-        for a bird nest, and box_left (fine, needs_repair, needs_replacing,
-        taken_down). A planned box is hung by a found check with
-        box_changes {"hung": true} and no cleaning answers. Category ids are
-        on nestBoxChecks { notCleanedReason { id slug } occupants { id slug } }.
-        A wrong combination fails with the field to fix.
+        fields, only those to change: date, found (found, not_found,
+        not_reached), note (why, when not found), cleaning (cleaned,
+        not_cleaned), not_cleaned_reason_id, contents (list of nothing,
+        bird_nest, other_animal, unknown), occupant_ids, eggs_left,
+        dead_birds, breeding_note, box_left (fine, needs_repair,
+        needs_replacing, taken_down). Category ids are on nestBoxChecks
+        { notCleanedReason { id slug } occupants { id slug } }. A wrong
+        combination fails with the field to fix.
         """
-        if check_id is None:
-            return self._call(CheckViewSet, "create", "post", validate_only, fields)
         return self._call(
-            CheckViewSet,
-            "partial_update",
-            "patch",
-            validate_only,
-            fields,
-            pk=check_id,
+            CheckViewSet, "partial_update", "patch", validate_only, fields, pk=check_id
+        )
+
+    def nest_boxes_confirm_check(
+        self, check_id: str, validate_only: bool = False
+    ) -> dict | str:
+        """Confirm a pending check: the box takes its state from it, and a
+        check hanging a new box hangs it. Pending checks are
+        nestBoxChecks(filters: {is_confirmed: false})."""
+        return self._call(
+            CheckViewSet, "confirm", "post", validate_only, {}, pk=check_id
+        )
+
+    def nest_boxes_confirm_batch(
+        self, batch_id: int, validate_only: bool = False
+    ) -> dict | str:
+        """Confirm every pending check of a batch (obchůzka) at once."""
+        return self._call(
+            BatchViewSet, "confirm", "post", validate_only, {}, pk=batch_id
         )
 
     def nest_boxes_open_batch(

@@ -198,7 +198,7 @@ class RecipeType:
         return _visible(info, self.comments.all())
 
 
-DATASETS = {"recipes": Recipe, "ingredients": Ingredient, "cookbook_chefs": Chef}
+DATASETS = {"recipes": Recipe, "ingredients": Ingredient, "chefs": Chef}
 VISIBILITY = dict.fromkeys(DATASETS.values(), CookbookAccessPermission.filter_visible)
 
 # Write tool field -> the category model whose ids it takes.
@@ -250,9 +250,7 @@ class Query:
         IngredientType,
         "Cookbook ingredients (suroviny) with category, allergens and weights.",
     )
-    cookbook_chefs = _root(
-        "cookbook_chefs", ChefType, "Cookbook chefs (authors) and their recipes."
-    )
+    chefs = _root("chefs", ChefType, "Cookbook chefs (authors) and their recipes.")
 
     @strawberry.field(description="One cookbook recipe by id; same type as `recipes`.")
     def recipe(self, info: strawberry.Info, recipe_id: int) -> RecipeType | None:

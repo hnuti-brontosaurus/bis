@@ -350,11 +350,20 @@ assigning `other.field` — see `User.merge_with`.
 
 ### MCP server
 `/mcp` exposes one GraphQL `query` tool (`bis/mcp.py`, schema in
-`bis/mcp_schema.py`) for staff and bot accounts. The game book and cookbook
-are deliberately left out. In **production** `MCPPermission` (`project/urls.py`)
-admits only bots and the accounts in `MCP_PRODUCTION_EMAILS`, and only without
+`bis/mcp_schema.py`) to every signed-in account, plus the apps' write tools.
+The core BIS data (events, people, donors, …: `CORE_DATASETS` and every model
+outside `OPEN_APP_LABELS` / `OPEN_MODELS`) is only for the accounts
+`sees_core_data_over_mcp` admits (`bis/mcp_access.py`): in **production** bots
+and the accounts in `MCP_PRODUCTION_EMAILS`, and only without
 `sees_personal_data_over_mcp` — the office approved the Brontobot for public
-and internal data — until the data processing agreements are in place; dev admits staff and every bot. What an account may
+and internal data — until the data processing agreements are in place; dev
+admits staff and every bot. Everyone else gets the game book, cookbook and
+nest boxes by those apps' own rules: `AccessRules` rejects any field returning
+a core type, and `_require_open` any filter or aggregate path walking into a
+core model, so a game's contributor or a nest box check's author is out of
+reach. Units and regions are public and stay open where an app's row names
+them. What an account may
+What an account may
 see depends on the data processing agreement behind its LLM, so it is set per user by two flags in
 the user admin's "Interní data" (superusers only): `is_bot` (no roles, sees
 every row, no inbox) and `sees_personal_data_over_mcp`. The Brontobot (ollama,
@@ -367,7 +376,7 @@ no DPA) has only `is_bot`, the chatbot (business ChatGPT with a DPA) both.
   else, staff included, sees people as anonymous `UserType` rows (id, birth
   year, region).
 - Those fields are in the schema for everyone, tagged by `personal()`; the
-  `HidePersonalData` extension adds a validation rule that rejects them for
+  `AccessRules` extension adds a validation rule that rejects them for
   any other account, so the query fails instead of returning nulls.
 - Filters, ordering and aggregate paths may only walk fields the account can
   see (`_check_lookup`, `_aggregate_expression`): a filter on a hidden value is
@@ -397,18 +406,24 @@ no DPA) has only `is_bot`, the chatbot (business ChatGPT with a DPA) both.
   keeping the file private. `nightly` deletes them after 14 days.
 - `bis/tests/test_mcp_schema.py` requires every PII-named field to be tagged
   `personal()`. Add to `ALLOWED` only after deciding the field is not PII.
-- The server instructions carry only an index of the query roots (the
-  `Query` list fields and their `description`s) and the shared `aggregate`
-  part; the `schema` tool prints a root's SDL on demand (`bis/mcp_roots.py`).
-  A root's SDL stops at another root's type, printing it without its
-  relations. A new root needs a `description`, or the index shows `None`.
+- The server instructions carry only an index of the query roots, the open
+  ones and the core ones apart; the `schema` tool prints a root's SDL on
+  demand (`bis/mcp_roots.py`). A root is a `Query` list field (it takes
+  `limit`) with the fields returning its type, or any other field on its own
+  (`aggregate`, the nest box statistics). A root's SDL stops at another list
+  root's type, printing it without its relations. A new root needs a
+  `description`, or the index shows `None`. Root names carry the app only
+  where they would be ambiguous (`gamebookCategories`, `cookbookCategories`).
 - The game book, cookbook and nest boxes each add their part of the schema in
   `<app>/mcp_schema.py` (`DATASETS`, `VISIBILITY`, a `Query` that
   `bis/mcp_schema.py` merges; import those modules only through it) and their
   write tools in `<app>/mcp.py` (autodiscovered `MCPToolset`s, every tool
   prefixed with the app). Their rows follow the app's own permission module,
-  not BIS roles, so a bot sees only public games and recipes and no nest box
-  data at all. A relation that can reach a row the account may not see (a
+  not BIS roles; the bots are game book and cookbook editors and manage every
+  nest box area (a bot still needs a chef profile to write recipes). The nest
+  box statistics roots are the public figures, for everyone. Nest box tools
+  manage, they never stand in for a volunteer: checks are entered in the app,
+  the tools only correct and confirm them. A relation that can reach a row the account may not see (a
   game's private comments, a chef's private recipes, a batch's boxes moved to
   another area) is a resolver over the visible rows, never a plain field: a
   plain field shows hidden rows nested and enters `EXPOSED_FIELDS`, which makes

@@ -4,8 +4,10 @@ from nest_boxes.models import Area
 
 
 def manages_all(user):
-    """A budkař or superuser: every area, and the help articles."""
-    return user.is_authenticated and (user.is_superuser or user.is_nest_box_manager)
+    """A budkař, superuser or bot: every area, and the help articles."""
+    return user.is_authenticated and (
+        user.is_superuser or user.is_nest_box_manager or user.is_bot
+    )
 
 
 def managed_units(user):
