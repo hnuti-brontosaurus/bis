@@ -5,6 +5,7 @@ import re
 from functools import wraps
 from typing import TypedDict
 
+import nh3
 import pyheif
 from common.thumbnails import ThumbnailImageField, get_thumbnail_path
 from django.conf import settings
@@ -12,7 +13,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import models
 from PIL import Image
 from rest_framework.exceptions import ValidationError
-from rest_framework.fields import FileField, ImageField, SkipField
+from rest_framework.fields import CharField, FileField, ImageField, SkipField
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.serializers import ModelSerializer
 
@@ -150,3 +151,29 @@ ModelSerializer.serializer_field_mapping[ThumbnailImageField] = (
     ThumbnailedBase64ImageField
 )
 ModelSerializer.serializer_field_mapping[models.FileField] = Base64FileField
+
+
+BLANK = r"(?:\s|&nbsp;|\xa0|<br>)*"
+
+
+class SanitizedHTMLField(CharField):
+    tags = {"p", "br", "strong", "em", "ul", "ol", "li", "a"}
+    attributes = {"a": {"href"}}
+    classes = {}
+
+    def to_internal_value(self, data):
+        html = nh3.clean(
+            super().to_internal_value(data),
+            tags=self.tags,
+            attributes=self.attributes,
+            allowed_classes=self.classes,
+            set_tag_attribute_values={"a": {"target": "_blank"}},
+        )
+        html = re.sub(rf"(<(?:p|li|h2|h3)>){BLANK}", r"\1", html)
+        html = re.sub(rf"{BLANK}(</(?:p|li|h2|h3)>)", r"\1", html)
+        html = re.sub(r"<(p|li|h2|h3)></\1>", "", html)
+        html = re.sub(r"<(ul|ol)></\1>", "", html)
+        html = re.sub(rf"<br>{BLANK}<br>", "<br>", html).strip()
+        if not html and not self.allow_blank:
+            self.fail("blank")
+        return html

@@ -30,8 +30,8 @@ Field-shape rules:
 import re
 from itertools import groupby
 
-import nh3
 from api.cookbook.permissions import CookbookAccessPermission, can_delete_comment
+from api.helpers import SanitizedHTMLField
 from cookbook.models.articles import Article, ArticleImage
 from cookbook.models.cart import Cart
 from cookbook.models.chefs import Chef
@@ -65,31 +65,7 @@ from rest_framework.fields import CharField
 from rest_framework.relations import PrimaryKeyRelatedField, SlugRelatedField
 from tinymce.models import HTMLField
 
-BLANK = r"(?:\s|&nbsp;|\xa0|<br>)*"
 IMAGE = re.compile(r'<img[^>]*\bsrc="([^"]*)"[^>]*>')
-
-
-class SanitizedHTMLField(CharField):
-    tags = {"p", "br", "strong", "em", "ul", "ol", "li", "a"}
-    attributes = {"a": {"href"}}
-    classes = {}
-
-    def to_internal_value(self, data):
-        html = nh3.clean(
-            super().to_internal_value(data),
-            tags=self.tags,
-            attributes=self.attributes,
-            allowed_classes=self.classes,
-            set_tag_attribute_values={"a": {"target": "_blank"}},
-        )
-        html = re.sub(rf"(<(?:p|li|h2|h3)>){BLANK}", r"\1", html)
-        html = re.sub(rf"{BLANK}(</(?:p|li|h2|h3)>)", r"\1", html)
-        html = re.sub(r"<(p|li|h2|h3)></\1>", "", html)
-        html = re.sub(r"<(ul|ol)></\1>", "", html)
-        html = re.sub(rf"<br>{BLANK}<br>", "<br>", html).strip()
-        if not html and not self.allow_blank:
-            self.fail("blank")
-        return html
 
 
 class ArticleHTMLField(SanitizedHTMLField):
