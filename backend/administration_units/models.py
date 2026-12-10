@@ -227,6 +227,7 @@ class BrontosaurusMovement(SingletonModel):
     education_members = m.ManyToManyField("bis.User", related_name="+", blank=True)
     fundraisers = m.ManyToManyField("bis.User", related_name="+", blank=True)
     nest_box_managers = m.ManyToManyField("bis.User", related_name="+", blank=True)
+    game_book_editors = m.ManyToManyField("bis.User", related_name="+", blank=True)
     _history = m.JSONField(default=dict)
 
     @update_roles("director", "finance_director")
@@ -263,5 +264,7 @@ class BrontosaurusMovement(SingletonModel):
             record_history(self._history, date, user, "Fundraiser")
         for user in self.nest_box_managers.all():
             record_history(self._history, date, user, "Budkař")
+        for user in self.game_book_editors.all():
+            record_history(self._history, date, user, "Editor sborníku")
 
         self.save()

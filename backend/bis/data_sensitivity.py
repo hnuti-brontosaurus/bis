@@ -494,6 +494,7 @@ SENSITIVITY = {
             "education_members",
             "fundraisers",
             "nest_box_managers",
+            "game_book_editors",
         ],
     },
     "ecomail.Contact": {PERSONAL: ["email"]},

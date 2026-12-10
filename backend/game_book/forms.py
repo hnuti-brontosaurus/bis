@@ -163,7 +163,7 @@ GAME_FORM_SECTIONS = {
         "administration_unit",
         "is_original",
         "origin",
-        "is_hidden",
+        "is_public",
         "is_verified",
     ],
     "Zařazení": [
@@ -304,7 +304,6 @@ class GameForm(ModelForm):
         model = Game
         fields = [name for names in GAME_FORM_SECTIONS.values() for name in names]
         widgets = {
-            "is_hidden": forms.CheckboxInput(attrs={"disabled": True}),
             "is_verified": forms.CheckboxInput(attrs={"disabled": True}),
             "tags": forms.CheckboxSelectMultiple(),
             "origin": forms.Textarea(attrs={"rows": 2}),

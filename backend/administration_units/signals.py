@@ -70,6 +70,11 @@ def invalidate_administration_units_cache(**kwargs):
 )
 @receiver(
     m2m_changed,
+    sender=BrontosaurusMovement.game_book_editors.through,
+    dispatch_uid="update_roles_cache10",
+)
+@receiver(
+    m2m_changed,
     sender=Event.other_organizers.through,
     dispatch_uid="update_roles_cache7",
 )

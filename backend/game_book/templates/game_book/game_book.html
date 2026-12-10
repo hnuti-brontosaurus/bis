@@ -72,6 +72,9 @@
         {% for game in games %}
             <article class="game-card" onclick="location.href = '{% url "game" game.pk %}'">
                 <div class="game-card-body">
+                    {% if not game.is_public %}
+                        <div class="tag-row"><span class="tag tag-accent"><i class="bi bi-eye-slash"></i>neveřejný</span></div>
+                    {% endif %}
                     <h3><a href="{% url "game" game.pk %}">{{ game.name }}</a></h3>
                     <p class="game-card-description">{{ game.short_description }}</p>
                     {% include "game_book/game_actions.html" %}

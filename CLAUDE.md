@@ -759,9 +759,16 @@ reads for the editor skin) from localStorage `game_book_theme`, else the OS.
 - `add_form` clones the last formset row from the direct children of the
   button's parent, so the formset and its "add" button must share one wrapper
   (`.file-forms`).
+- Access follows the cookbook: `game_book/permissions.py` is the one place.
+  Everyone reads public games; a signed-in user creates, and edits and
+  publishes their own; editors (`BrontosaurusMovement.game_book_editors`,
+  role `game_book_editor`, and superusers) edit and verify any. A game starts
+  `is_public=False`. Thumbs, favourites, watching and comments need a
+  sign-in; a private comment shows only to its author, the contributor and
+  editors. `game_book/tests/` covers these rules, not the rendering.
 - `GAME_FORM_SECTIONS` in `forms.py` is the single list of `GameForm` fields and
   of the panels the edit form groups them into.
-- No test covers the game book and every write view needs a session, so visual
+- Every write view needs a session, so visual
   checks of the edit form mean rendering the view in a Django shell
   (`RequestFactory`, `request.user = …`) and serving that HTML to Playwright via
   `page.route`.

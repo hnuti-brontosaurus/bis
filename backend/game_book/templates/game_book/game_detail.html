@@ -8,6 +8,9 @@
     <div class="page-head page-head-top">
         <div class="game-heading">
             <div class="tag-row">
+                {% if not object.is_public %}
+                    <span class="tag tag-accent"><i class="bi bi-eye-slash"></i>neveřejný</span>
+                {% endif %}
                 {% if object.is_verified %}
                     <span class="tag tag-primary"><i class="bi bi-patch-check"></i>ověřený</span>
                 {% endif %}
@@ -33,8 +36,10 @@
         </div>
         <div class="page-head-tools">
             {% include "game_book/game_actions.html" with game=object %}
-            <a class="btn btn-outline-secondary" href="{% url "edit_game" object.pk %}" role="button">
-                <i class="bi bi-pencil"></i>Upravit</a>
+            {% if request.user|can_edit_game:object %}
+                <a class="btn btn-outline-secondary" href="{% url "edit_game" object.pk %}" role="button">
+                    <i class="bi bi-pencil"></i>Upravit</a>
+            {% endif %}
         </div>
     </div>
 
@@ -74,15 +79,15 @@
 
         <section class="panel">
             <h2>Komentáře</h2>
-            {% if object.comments.count %}
+            {% if comments %}
                 <div>
-                    {% for comment in object.comments.all %}
+                    {% for comment in comments %}
                         <div class="comment">
                             <span class="comment-avatar">{{ comment.author|make_list|first }}</span>
                             <div class="comment-body">
                                 <b>{{ comment.author }}</b>
                                 <span class="text-body-secondary small">{{ comment.created_at|date:"j. n. Y" }}</span>
-                                {% if comment.is_hidden %}<span class="tag tag-accent">pouze pro autora</span>{% endif %}
+                                {% if not comment.is_public %}<span class="tag tag-accent">neveřejný</span>{% endif %}
                                 <div>{{ comment.comment|linebreaksbr }}</div>
                                 {% if comment.files.count %}
                                     <div class="file-row">
@@ -98,19 +103,23 @@
                 </div>
             {% endif %}
 
-            <form class="comment-form" method="post" enctype="multipart/form-data">
-                {% csrf_token %}
-                {% bootstrap_form form layout="floating" %}
-                <div class="file-forms">
-                    {% bootstrap_formset formset layout="floating" %}
-                    <button class="btn btn-sm btn-outline-secondary" type="button" onclick="add_form(this);">
-                        <i class="bi bi-plus-lg"></i>Přiložit další soubor ke komentáři
-                    </button>
-                </div>
-                <div class="comment-form-actions">
-                    {% bootstrap_button button_type="submit" content="Okomentovat" %}
-                </div>
-            </form>
+            {% if not request.user.is_authenticated %}
+                <p><a href="/login?next={{ request.path|urlencode }}">Přihlas se</a>, abys mohl komentovat.</p>
+            {% else %}
+                <form class="comment-form" method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    {% bootstrap_form form layout="floating" %}
+                    <div class="file-forms">
+                        {% bootstrap_formset formset layout="floating" %}
+                        <button class="btn btn-sm btn-outline-secondary" type="button" onclick="add_form(this);">
+                            <i class="bi bi-plus-lg"></i>Přiložit další soubor ke komentáři
+                        </button>
+                    </div>
+                    <div class="comment-form-actions">
+                        {% bootstrap_button button_type="submit" content="Okomentovat" %}
+                    </div>
+                </form>
+            {% endif %}
         </section>
     </div>
 {% endblock %}

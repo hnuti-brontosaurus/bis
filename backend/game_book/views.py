@@ -1,15 +1,24 @@
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.views import redirect_to_login
 from django.contrib.postgres.search import SearchVector
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.forms import inlineformset_factory
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
-from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DetailView, TemplateView, UpdateView
 from django.views.generic.edit import ModelFormMixin
 from game_book.forms import CommentForm, FilterForm, GameForm
 from game_book.models import Comment, CommentFile, Game, GameFile
+from game_book.permissions import (
+    can_edit_game,
+    filter_visible_comments,
+    filter_visible_games,
+    is_editor,
+)
 
 pages = {"pages": {"game_book": "Programy", "new_game": "Vytvořit nový"}}
 
@@ -21,23 +30,27 @@ class GameBookView(TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        games = Game.objects.select_related(
-            "contributor",
-            "administration_unit",
-            "physical_category",
-            "mental_category",
-            "game_length_category",
-            "preparation_length_category",
-            "material_requirement_category",
-            "organizers_number_category",
-        ).prefetch_related(
-            "thumbs_up",
-            "favourites",
-            "watchers",
-            "tags",
-            "location_category",
-            "participant_number_category",
-            "participant_age_category",
+        games = (
+            filter_visible_games(self.request.user, Game.objects)
+            .select_related(
+                "contributor",
+                "administration_unit",
+                "physical_category",
+                "mental_category",
+                "game_length_category",
+                "preparation_length_category",
+                "material_requirement_category",
+                "organizers_number_category",
+            )
+            .prefetch_related(
+                "thumbs_up",
+                "favourites",
+                "watchers",
+                "tags",
+                "location_category",
+                "participant_number_category",
+                "participant_age_category",
+            )
         )
         context["form"] = form = FilterForm(self.request.GET, user=self.request.user)
         form.hide_validation_classes = True
@@ -143,6 +156,12 @@ class EditGameView(LoginRequiredMixin, FormsetHandlingMixin, UpdateView):
     formset_class = GameFileFormSet
     extra_context = {**pages}
 
+    def get_object(self, queryset=None):
+        game = super().get_object(queryset)
+        if not can_edit_game(self.request.user, game):
+            raise PermissionDenied
+        return game
+
 
 class GameView(ModelFormMixin, DetailView):
     model = Game
@@ -150,23 +169,28 @@ class GameView(ModelFormMixin, DetailView):
     form_class = CommentForm
     formset_class = CommentFileFormSet
 
+    def get_queryset(self):
+        return filter_visible_games(self.request.user, Game.objects)
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context.setdefault("formset", self.formset_class())
+        context["comments"] = filter_visible_comments(
+            self.request.user, self.object, self.object.comments.all()
+        )
         return context
 
     def post(self, request, *args, **kwargs):
-        """
-        Handle POST requests: instantiate a form instance with the passed
-        POST variables and then check if it's valid.
-        """
+        if not request.user.is_authenticated:
+            return redirect_to_login(request.get_full_path())
         form = self.get_form()
+        self.object = self.get_object()
         if not form.is_valid():
             messages.error(request, "Chyba v uložení komentáře, zkontroluj data")
             return self.form_invalid(form)
 
         form.instance.author = self.request.user
-        form.instance.game = self.get_object()
+        form.instance.game = self.object
 
         formset = self.formset_class(
             request.POST, request.FILES, instance=form.instance
@@ -186,22 +210,27 @@ class GameView(ModelFormMixin, DetailView):
         return self.post(*args, **kwargs)
 
 
-@csrf_protect
+@require_POST
+@login_required
 def toggle(request, pk, what):
-    game = get_object_or_404(Game, pk=pk)
+    game = get_object_or_404(filter_visible_games(request.user, Game.objects), pk=pk)
     on = True
     if what == "is_verified":
-        # todo check if editor
+        if not is_editor(request.user):
+            raise PermissionDenied
         game.is_verified = not game.is_verified
         game.save()
         on = game.is_verified
 
-    else:
+    elif what in ("thumbs_up", "favourites", "watchers"):
         queryset = getattr(game, what)
         if request.user in queryset.all():
             queryset.remove(request.user)
             on = False
         else:
             queryset.add(request.user)
+
+    else:
+        raise Http404
 
     return JsonResponse({"on": on})

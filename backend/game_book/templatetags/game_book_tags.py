@@ -1,5 +1,6 @@
 from django import template
 from django.conf import settings
+from game_book import permissions
 from tinymce.models import HTMLField
 from tinymce.widgets import TinyMCE
 
@@ -9,6 +10,16 @@ register = template.Library()
 @register.filter
 def is_rich_text(field):
     return isinstance(field.field.widget, TinyMCE)
+
+
+@register.filter
+def can_edit_game(user, game):
+    return permissions.can_edit_game(user, game)
+
+
+@register.filter
+def is_game_book_editor(user):
+    return permissions.is_editor(user)
 
 
 @register.inclusion_tag("game_book/sentry.html")

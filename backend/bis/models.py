@@ -394,6 +394,10 @@ class User(SearchMixin, AbstractBaseUser):
         return "nest_box_manager" in self._role_slugs
 
     @cached_property
+    def is_game_book_editor(self):
+        return "game_book_editor" in self._role_slugs
+
+    @cached_property
     def is_member_only(self):
         return not self._role_slugs
 
@@ -784,6 +788,8 @@ class User(SearchMixin, AbstractBaseUser):
             roles += ["fundraiser"]
         if self in brontosaurus_movement.nest_box_managers.all():
             roles += ["nest_box_manager"]
+        if self in brontosaurus_movement.game_book_editors.all():
+            roles += ["game_book_editor"]
         if self.chairman_of.exists():
             roles += ["chairman"]
         if self.vice_chairman_of.exists():

@@ -436,6 +436,7 @@ class Command(BaseCommand):
                 "qualified_organizer": dict(name="Organizátor s kvalifikací"),
                 "fundraiser": dict(name="Fundraiser"),
                 "nest_box_manager": dict(name="Budkař"),
+                "game_book_editor": dict(name="Editor sborníku"),
             },
         )
 

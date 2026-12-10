@@ -185,6 +185,9 @@ BrontosaurusMovement:
     nest_box_managers:
       - Budkaři
       - Spravují všechny oblasti databáze budek
+    game_book_editors:
+      - Editoři sborníku
+      - Upravují a ověřují všechny programy ve sborníku
 
 
 Membership:
@@ -714,9 +717,9 @@ Game:
   name: Program
   name_plural: Programy
   fields:
-    is_hidden:
-      - Je program skrytý?
-      - Editor může program skrýt (autorské práva, nekorektní text, atd.)
+    is_public:
+      - Zveřejněný?
+      - Neveřejný program vidí jen jeho přispěvatel a editoři sborníku
     created_at: Vytvořen
     contributor:
       - Přispěvatel
@@ -724,9 +727,6 @@ Game:
     is_original:
       - Autorský program?
       - Jsi autorem tohoto programu — vytvořil si ho? Pokud ne, vyplň původ programu níže.
-    is_draft:
-      - Rozpracován?
-      - Je program finálně zpracován, či ještě něco chybí doladit?
     origin:
       - Původ programu
       - Kdo je autorem programu, odkud byl program převzat?
@@ -813,9 +813,9 @@ Comment:
   name_plural: Komentáře
   fields:
     author: Autor
-    is_hidden:
-      - Pouze pro autora?
-      - Zobrazit komentář pouze autorovi?
+    is_public:
+      - Veřejný?
+      - Neveřejný komentář vidí jen jeho autor, přispěvatel programu a editoři sborníku
 CommentFile:
   name: Soubor
   name_plural: Soubory

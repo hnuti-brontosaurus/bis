@@ -186,6 +186,7 @@ class BrontosaurusMovementAdmin(PermissionMixin, SingletonModelAdmin):
         "education_members",
         "fundraisers",
         "nest_box_managers",
+        "game_book_editors",
     )
     readonly_fields = ("history",)
     exclude = ("_history",)

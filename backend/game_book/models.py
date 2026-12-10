@@ -38,7 +38,7 @@ class Game(BaseModel):
     name = m.CharField(max_length=60)
 
     # internal
-    is_hidden = m.BooleanField(default=False)
+    is_public = m.BooleanField(default=False)
     game_id = m.UUIDField(
         default=uuid4, editable=False
     )  # revisions of same game have different id, same game_id
@@ -63,7 +63,6 @@ class Game(BaseModel):
         choices=[(i, "★" * i) for i in range(1, 6)], blank=True, null=True
     )
     is_verified = m.BooleanField(default=False)
-    is_draft = m.BooleanField(default=True)
 
     # categories
     tags = m.ManyToManyField(Tag, related_name="games", blank=True)
@@ -148,7 +147,7 @@ class GameFile(BaseFile):
 class Comment(BaseModel):
     game = m.ForeignKey(Game, on_delete=CASCADE, related_name="comments")
     author = m.ForeignKey(User, on_delete=PROTECT, related_name="game_comments")
-    is_hidden = m.BooleanField(default=False)
+    is_public = m.BooleanField(default=True)
     created_at = m.DateTimeField(auto_now_add=True)
     comment = m.TextField()
 

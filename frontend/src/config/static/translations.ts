@@ -4,7 +4,7 @@
 //
 // It is regenerated from backend/translation/{model,string}_translations.yaml
 // by backend/translation/generate_translations.py whenever the yamls change.
-// source-hash: d8a60a5bdaef42c1
+// source-hash: 8fccca80c5ef88f9
 
 export const baseAddress = { _name: 'Adresa', _name_plural: 'Adresa' } as const
 
@@ -202,6 +202,10 @@ export const brontosaurusMovement = {
   ],
   fundraisers: ['Fundraiseři', 'Mají přístup k telesales a vidí dárce'],
   nest_box_managers: ['Budkaři', 'Spravují všechny oblasti databáze budek'],
+  game_book_editors: [
+    'Editoři sborníku',
+    'Upravují a ověřují všechny programy ve sborníku',
+  ],
 } as const
 
 export const membership = {
@@ -803,19 +807,15 @@ export const donationPoints = {
 export const game = {
   _name: 'Program',
   _name_plural: 'Program',
-  is_hidden: [
-    'Je program skrytý?',
-    'Editor může program skrýt (autorské práva, nekorektní text, atd.)',
+  is_public: [
+    'Zveřejněný?',
+    'Neveřejný program vidí jen jeho přispěvatel a editoři sborníku',
   ],
   created_at: 'Vytvořen',
   contributor: ['Přispěvatel', 'Kdo zadal program do sborníku?'],
   is_original: [
     'Autorský program?',
     'Jsi autorem tohoto programu — vytvořil si ho? Pokud ne, vyplň původ programu níže.',
-  ],
-  is_draft: [
-    'Rozpracován?',
-    'Je program finálně zpracován, či ještě něco chybí doladit?',
   ],
   origin: [
     'Původ programu',
@@ -899,7 +899,10 @@ export const comment = {
   _name: 'Komentář',
   _name_plural: 'Komentář',
   author: 'Autor',
-  is_hidden: ['Pouze pro autora?', 'Zobrazit komentář pouze autorovi?'],
+  is_public: [
+    'Veřejný?',
+    'Neveřejný komentář vidí jen jeho autor, přispěvatel programu a editoři sborníku',
+  ],
 } as const
 
 export const commentFile = { _name: 'Soubor', _name_plural: 'Soubor' } as const
