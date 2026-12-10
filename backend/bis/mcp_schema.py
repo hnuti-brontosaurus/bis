@@ -644,7 +644,7 @@ CORE_DATASETS = {
 }
 DATASETS = dict(CORE_DATASETS)
 
-# Model -> function(user, queryset) giving the rows the account may see, for
+# Model -> function(request, queryset) giving the rows the account may see, for
 # models whose access rules are not `bis.permissions.Permissions`.
 VISIBILITY = {}
 
@@ -669,7 +669,7 @@ def _permitted(info, model):
     user = info.context["request"].user
     queryset = model.objects.all()
     if model in VISIBILITY:
-        return VISIBILITY[model](user, queryset)
+        return VISIBILITY[model](info.context["request"], queryset)
     if user.is_bot:
         # Bots have no roles, so per-user Permissions filtering would hide
         # everything; the bot account gets full read visibility instead.

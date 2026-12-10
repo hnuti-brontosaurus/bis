@@ -7,7 +7,7 @@ import strawberry
 
 # GraphQL root field name -> model, also a choice of `aggregate`.
 DATASETS = {}
-# Model -> function(user, queryset) giving the rows the account may see.
+# Model -> function(request, queryset) giving the rows the account may see.
 VISIBILITY = {}
 
 
