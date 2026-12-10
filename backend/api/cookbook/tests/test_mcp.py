@@ -374,9 +374,9 @@ def test_publishing_after_adding_a_photo(tools, chef, chef_user, recipe_input):
 
 def test_chefs_create_ingredients(tools, chef_user, chef, non_chef_user, ingredient):
     denied = tools(non_chef_user).cookbook_create_ingredient("mrkev")
-    duplicate = tools(chef_user).cookbook_create_ingredient("Cukr")
+    duplicate = tools(chef_user).cookbook_create_ingredient("  cUKR ")
     created = tools(chef_user).cookbook_create_ingredient("mrkev")
 
     assert denied.startswith("Error:")
-    assert duplicate.startswith("Error:\nname: ")
+    assert duplicate == "Error:\nname: Surovina s tímto názvem už existuje."
     assert Ingredient.objects.get(id=created["id"]).name == "Mrkev"

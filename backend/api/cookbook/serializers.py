@@ -63,6 +63,7 @@ from drf_writable_nested.serializers import WritableNestedModelSerializer
 from rest_framework import serializers
 from rest_framework.fields import CharField
 from rest_framework.relations import PrimaryKeyRelatedField, SlugRelatedField
+from rest_framework.validators import UniqueValidator
 from tinymce.models import HTMLField
 
 IMAGE = re.compile(r'<img[^>]*\bsrc="([^"]*)"[^>]*>')
@@ -164,6 +165,25 @@ class IngredientSerializer(SanitizesHTML, serializers.ModelSerializer):
             "allergen_ids",
             "reasoning",
         )
+        extra_kwargs = {
+            "name": {
+                "validators": [
+                    UniqueValidator(
+                        Ingredient.objects.all(),
+                        lookup="iexact",
+                        message="Surovina s tímto názvem už existuje.",
+                    )
+                ]
+            }
+        }
+
+    def to_internal_value(self, data):
+        if isinstance(data.get("name"), str):
+            data = data.copy()
+            data["name"] = Ingredient.normalize_name(
+                data["name"], self.instance is None
+            )
+        return super().to_internal_value(data)
 
 
 class RecipePhotoSerializer(serializers.ModelSerializer):

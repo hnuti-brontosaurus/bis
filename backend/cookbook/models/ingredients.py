@@ -28,3 +28,8 @@ class Ingredient(ChangeMixin, BaseModel):
     )
     reasoning = HTMLField(blank=True)
     allergens = m.ManyToManyField(Allergen, related_name="ingredients", blank=True)
+
+    @staticmethod
+    def normalize_name(name, is_new):
+        name = " ".join(name.split())
+        return name.lower().capitalize() if is_new else name

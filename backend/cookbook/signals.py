@@ -15,9 +15,7 @@ from django.dispatch import receiver
 
 @receiver(pre_save, sender=Ingredient, dispatch_uid="ingredient_normalize_name")
 def ingredient_normalize_name(instance: Ingredient, **kwargs):
-    instance.name = " ".join(instance.name.split())
-    if instance.pk is None and instance.name:
-        instance.name = instance.name.lower().capitalize()
+    instance.name = Ingredient.normalize_name(instance.name, instance.pk is None)
 
 
 # --- Recipe.allergens cache ----------------------------------------------

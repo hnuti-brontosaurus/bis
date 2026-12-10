@@ -100,6 +100,13 @@ const changeUnit = unitId => {
 }
 
 const input = ref("")
+const isNew = computed(() => {
+  const name = input.value.trim().toLowerCase()
+  return (
+    name.length > 0 &&
+    !ingredientsStore.list.some(item => item.name.toLowerCase() === name)
+  )
+})
 const fallback = () => ({ label: `${_.value.ingredients.new}: ${input.value}` })
 
 const createIngredient = () => {
@@ -138,7 +145,7 @@ const createIngredient = () => {
     >
       <template #action>
         <n-button
-          v-if="input.length"
+          v-if="isNew"
           text
           style="width: 100%; justify-content: flex-start"
           @click="createIngredient"
