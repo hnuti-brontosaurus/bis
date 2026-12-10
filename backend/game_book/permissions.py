@@ -35,9 +35,11 @@ def can_edit_game(user, game):
     return is_editor(user) or (user.is_authenticated and game.contributor_id == user.id)
 
 
-def filter_visible_comments(user, game, queryset):
-    if is_editor(user) or (user.is_authenticated and game.contributor_id == user.id):
+def filter_visible_comments(user, queryset):
+    if is_editor(user):
         return queryset
     if user.is_authenticated:
-        return queryset.filter(Q(is_public=True) | Q(author=user))
+        return queryset.filter(
+            Q(is_public=True) | Q(author=user) | Q(game__contributor=user)
+        )
     return queryset.filter(is_public=True)

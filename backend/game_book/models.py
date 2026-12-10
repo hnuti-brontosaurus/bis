@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from administration_units.models import AdministrationUnit
 from bis.models import User
+from django.contrib.postgres.search import SearchVector
 from django.core.exceptions import ValidationError
 from django.db import models as m
 from django.db.models import CASCADE, PROTECT, SET_NULL
@@ -31,6 +32,21 @@ class BaseModel(m.Model):
 
     def __str__(self):
         return getattr(self, "name", super().__str__())
+
+
+class GameQuerySet(m.QuerySet):
+    def search(self, text):
+        return self.annotate(
+            search=SearchVector(
+                "name",
+                "origin",
+                "short_description",
+                "goal",
+                "description",
+                "motivation",
+                "notes",
+            ),
+        ).filter(search=text)
 
 
 @translate_model
@@ -109,6 +125,8 @@ class Game(BaseModel):
     material = HTMLField(blank=True)
     notes = HTMLField(blank=True)
 
+    objects = GameQuerySet.as_manager()
+
     def save(
         self, force_insert=False, force_update=False, using=None, update_fields=None
     ):
@@ -120,7 +138,9 @@ class Game(BaseModel):
 
     def clean(self):
         if not self.is_original and not self.origin:
-            raise ValidationError("Původ hry musí být vyplněn, pokud nejsi autorem")
+            raise ValidationError(
+                {"origin": "Původ hry musí být vyplněn, pokud nejsi autorem"}
+            )
 
 
 @translate_model

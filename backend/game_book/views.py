@@ -2,7 +2,6 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import redirect_to_login
-from django.contrib.postgres.search import SearchVector
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.forms import inlineformset_factory
@@ -63,17 +62,7 @@ class GameBookView(TemplateView):
                 elif field == "order":
                     games = games.order_by(data["order"])  # todo order by other fields
                 elif field == "search_input":
-                    games = games.annotate(
-                        search=SearchVector(
-                            "name",
-                            "origin",
-                            "short_description",
-                            "goal",
-                            "description",
-                            "motivation",
-                            "notes",
-                        ),
-                    ).filter(search=value)
+                    games = games.search(value)
                 elif field.endswith("category") or field == "tags":
                     games = games.filter(**{f"{field}__in": value})
                 elif field == "only_my_games":
@@ -176,7 +165,7 @@ class GameView(ModelFormMixin, DetailView):
         context = super().get_context_data(**kwargs)
         context.setdefault("formset", self.formset_class())
         context["comments"] = filter_visible_comments(
-            self.request.user, self.object, self.object.comments.all()
+            self.request.user, self.object.comments.all()
         )
         return context
 

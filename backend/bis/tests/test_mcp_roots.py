@@ -51,4 +51,4 @@ def test_unknown_root_is_rejected(schema):
     from bis.mcp_roots import root_sdl
 
     with pytest.raises(ValueError, match="choose from"):
-        root_sdl(schema, ["games"])
+        root_sdl(schema, ["no_such_root"])
