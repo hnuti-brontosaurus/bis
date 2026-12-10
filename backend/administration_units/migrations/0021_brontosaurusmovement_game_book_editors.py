@@ -13,7 +13,10 @@ class Migration(migrations.Migration):
             model_name="brontosaurusmovement",
             name="game_book_editors",
             field=models.ManyToManyField(
-                blank=True, related_name="+", to=settings.AUTH_USER_MODEL
+                blank=True,
+                help_text="Upravují a ověřují všechny programy ve sborníku",
+                related_name="+",
+                to=settings.AUTH_USER_MODEL,
             ),
         ),
     ]

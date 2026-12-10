@@ -10,11 +10,17 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="game",
             name="is_public",
-            field=models.BooleanField(default=False),
+            field=models.BooleanField(
+                default=False,
+                help_text="Neveřejný program vidí jen jeho přispěvatel a editoři sborníku",
+            ),
         ),
         migrations.AddField(
             model_name="comment",
             name="is_public",
-            field=models.BooleanField(default=True),
+            field=models.BooleanField(
+                default=True,
+                help_text="Neveřejný komentář vidí jen jeho autor, přispěvatel programu a editoři sborníku",
+            ),
         ),
     ]
