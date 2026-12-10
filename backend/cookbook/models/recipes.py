@@ -60,6 +60,9 @@ class Recipe(ChangeMixin, BaseModel):
         )
         self.allergens.set(list(ids))
 
+    def get_absolute_url(self):
+        return f"/kucharka/recept/{self.id}/"
+
     COPY_SUFFIX = " - kopie"
 
     @transaction.atomic
@@ -68,7 +71,7 @@ class Recipe(ChangeMixin, BaseModel):
         be edited into the chef's own version, and published only once it
         differs enough, see the cookbook's duplicate dialog."""
         name_length = self._meta.get_field("name").max_length - len(self.COPY_SUFFIX)
-        link = f'<a href="/kucharka/recept/{self.id}/">{escape(self.name)}</a>'
+        link = f'<a href="{self.get_absolute_url()}">{escape(self.name)}</a>'
         copy = Recipe.objects.create(
             name=self.name[:name_length].rstrip() + self.COPY_SUFFIX,
             chef=chef,
