@@ -101,6 +101,7 @@ from regions.models import Region
 from strawberry import auto
 from strawberry.extensions import SchemaExtension
 from strawberry.scalars import JSON
+from strawberry.tools import merge_types
 from strawberry_django.fields.types import field_type_map
 from strawberry_django.optimizer import DjangoOptimizerExtension
 from tinymce.models import HTMLField
@@ -628,7 +629,8 @@ class DonorType:
 
 
 # Root datasets: GraphQL field name -> model. Also the choices of `aggregate`.
-DATASETS = {
+# The apps' datasets are added below, from their own `mcp_schema` modules.
+CORE_DATASETS = {
     "events": Event,
     "feedbacks": EventFeedback,
     "event_applications": EventApplication,
@@ -640,11 +642,11 @@ DATASETS = {
     "locations": Location,
     "administration_units": AdministrationUnit,
 }
+DATASETS = dict(CORE_DATASETS)
 
-Dataset = strawberry.enum(
-    Enum("Dataset", {name.upper(): name for name in DATASETS}),
-    description="Root dataset to aggregate over.",
-)
+# Model -> function(user, queryset) giving the rows the account may see, for
+# models whose access rules are not `bis.permissions.Permissions`.
+VISIBILITY = {}
 
 # Computed fields usable in aggregate paths; each maps to a coarse ORM
 # expression so the underlying personal column itself is never grouped on.
@@ -666,6 +668,8 @@ DATE_TRANSFORMS = {"year", "iso_year", "quarter", "month", "week", "week_day", "
 def _permitted(info, model):
     user = info.context["request"].user
     queryset = model.objects.all()
+    if model in VISIBILITY:
+        return VISIBILITY[model](user, queryset)
     if user.is_bot:
         # Bots have no roles, so per-user Permissions filtering would hide
         # everything; the bot account gets full read visibility instead.
@@ -704,7 +708,7 @@ def _apply_filters(info, queryset, filters):
         raise ValueError(f"Invalid filter: {e}")
 
 
-def _list(info, dataset, filters, ordering, limit, offset):
+def list_rows(info, dataset, filters, ordering, limit, offset):
     model = DATASETS[dataset]
     queryset = _apply_filters(info, _permitted(info, model), filters)
     if ordering:
@@ -723,9 +727,10 @@ def _list(info, dataset, filters, ordering, limit, offset):
     return queryset[offset : offset + limit]
 
 
-def _exposed_fields():
+def _exposed_fields(schema):
     exposed = {}
-    for type_ in list(globals().values()):
+    for concrete in schema.schema_converter.type_map.values():
+        type_ = getattr(concrete.definition, "origin", None)
         definition = getattr(type_, "__strawberry_django_definition__", None)
         if definition is None:
             continue
@@ -786,8 +791,34 @@ def _jsonable(value):
     return value
 
 
+# The apps' schemas import the types and helpers above, so they are imported
+# only here, and only through this module: importing one of them first would
+# meet this module half-initialised.
+from cookbook.mcp_schema import DATASETS as COOKBOOK_DATASETS  # noqa: E402
+from cookbook.mcp_schema import VISIBILITY as COOKBOOK_VISIBILITY  # noqa: E402
+from cookbook.mcp_schema import Query as CookbookQuery  # noqa: E402
+from game_book.mcp_schema import DATASETS as GAME_BOOK_DATASETS  # noqa: E402
+from game_book.mcp_schema import VISIBILITY as GAME_BOOK_VISIBILITY  # noqa: E402
+from game_book.mcp_schema import Query as GameBookQuery  # noqa: E402
+from nest_boxes.mcp_schema import DATASETS as NEST_BOXES_DATASETS  # noqa: E402
+from nest_boxes.mcp_schema import VISIBILITY as NEST_BOXES_VISIBILITY  # noqa: E402
+from nest_boxes.mcp_schema import Query as NestBoxesQuery  # noqa: E402
+
+for app_datasets in (GAME_BOOK_DATASETS, COOKBOOK_DATASETS, NEST_BOXES_DATASETS):
+    assert not set(app_datasets) & set(DATASETS), "dataset names must be unique"
+    DATASETS.update(app_datasets)
+VISIBILITY.update(GAME_BOOK_VISIBILITY)
+VISIBILITY.update(COOKBOOK_VISIBILITY)
+VISIBILITY.update(NEST_BOXES_VISIBILITY)
+
+Dataset = strawberry.enum(
+    Enum("Dataset", {name.upper(): name for name in DATASETS}),
+    description="Root dataset to aggregate over.",
+)
+
+
 @strawberry.type
-class Query:
+class CoreQuery:
     @strawberry.field(
         description="Events (akce): dates, category, program, organizers, units, location, record of participants and hours, propagation, registration, feedback."
     )
@@ -799,7 +830,7 @@ class Query:
         limit: int = 100,
         offset: int = 0,
     ) -> list[EventType]:
-        return _list(info, "events", filters, ordering, limit, offset)
+        return list_rows(info, "events", filters, ordering, limit, offset)
 
     @strawberry.field(description="One event by id; same type as `events`.")
     def event(self, info: strawberry.types.Info, event_id: int) -> EventType | None:
@@ -816,7 +847,7 @@ class Query:
         limit: int = 100,
         offset: int = 0,
     ) -> list[EventFeedbackType]:
-        return _list(info, "feedbacks", filters, ordering, limit, offset)
+        return list_rows(info, "feedbacks", filters, ordering, limit, offset)
 
     @strawberry.field(
         description="Applications to events (přihlášky), with answers to the event questionnaire."
@@ -829,7 +860,7 @@ class Query:
         limit: int = 100,
         offset: int = 0,
     ) -> list[EventApplicationType]:
-        return _list(info, "event_applications", filters, ordering, limit, offset)
+        return list_rows(info, "event_applications", filters, ordering, limit, offset)
 
     @strawberry.field(
         description="People: roles, memberships, qualifications, events they took part in or organized, applications, donor profile."
@@ -842,7 +873,7 @@ class Query:
         limit: int = 100,
         offset: int = 0,
     ) -> list[UserType]:
-        return _list(info, "users", filters, ordering, limit, offset)
+        return list_rows(info, "users", filters, ordering, limit, offset)
 
     @strawberry.field(description="Memberships in administration units per year.")
     def memberships(
@@ -853,7 +884,7 @@ class Query:
         limit: int = 100,
         offset: int = 0,
     ) -> list[MembershipType]:
-        return _list(info, "memberships", filters, ordering, limit, offset)
+        return list_rows(info, "memberships", filters, ordering, limit, offset)
 
     @strawberry.field(
         description="Donor profiles: donations, pledges, campaign history."
@@ -866,7 +897,7 @@ class Query:
         limit: int = 100,
         offset: int = 0,
     ) -> list[DonorType]:
-        return _list(info, "donors", filters, ordering, limit, offset)
+        return list_rows(info, "donors", filters, ordering, limit, offset)
 
     @strawberry.field(description="Individual donations with source and date.")
     def donations(
@@ -877,7 +908,7 @@ class Query:
         limit: int = 100,
         offset: int = 0,
     ) -> list[DonationType]:
-        return _list(info, "donations", filters, ordering, limit, offset)
+        return list_rows(info, "donations", filters, ordering, limit, offset)
 
     @strawberry.field(description="Volunteering opportunities (příležitosti).")
     def opportunities(
@@ -888,7 +919,7 @@ class Query:
         limit: int = 100,
         offset: int = 0,
     ) -> list[OpportunityType]:
-        return _list(info, "opportunities", filters, ordering, limit, offset)
+        return list_rows(info, "opportunities", filters, ordering, limit, offset)
 
     @strawberry.field(
         description="Event locations (lokality) with program, accessibility and photos."
@@ -901,7 +932,7 @@ class Query:
         limit: int = 100,
         offset: int = 0,
     ) -> list[LocationType]:
-        return _list(info, "locations", filters, ordering, limit, offset)
+        return list_rows(info, "locations", filters, ordering, limit, offset)
 
     @strawberry.field(
         description="Administration units (základní články, kluby), their boards, sub-units and general meetings."
@@ -914,7 +945,7 @@ class Query:
         limit: int = 100,
         offset: int = 0,
     ) -> list[AdministrationUnitType]:
-        return _list(info, "administration_units", filters, ordering, limit, offset)
+        return list_rows(info, "administration_units", filters, ordering, limit, offset)
 
     @strawberry.field
     def aggregate(
@@ -986,9 +1017,11 @@ class Query:
         return result
 
 
-EXPOSED_FIELDS = _exposed_fields()
+Query = merge_types("Query", (CoreQuery, GameBookQuery, CookbookQuery, NestBoxesQuery))
 
 schema = strawberry.Schema(
     query=Query,
     extensions=[DjangoOptimizerExtension, HidePersonalData],
 )
+
+EXPOSED_FIELDS = _exposed_fields(schema)

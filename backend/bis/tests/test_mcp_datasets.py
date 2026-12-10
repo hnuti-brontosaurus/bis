@@ -122,9 +122,10 @@ def every_field(type_, depth):
 
 
 def datasets():
-    from bis.mcp_schema import DATASETS
+    # The apps' datasets are tested in their own apps, with their own rows.
+    from bis.mcp_schema import CORE_DATASETS
 
-    return list(DATASETS)
+    return list(CORE_DATASETS)
 
 
 @pytest.mark.parametrize("dataset", datasets())
