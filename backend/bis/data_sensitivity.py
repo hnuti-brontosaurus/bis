@@ -27,8 +27,8 @@ LEVEL_DESCRIPTIONS = {
     Level.PERSONAL: "Osobní údaje: jména, kontakty, narozeniny, adresy, "
     "poznámky o lidech. Přes MCP jen účty se smlouvou o zpracování osobních "
     "údajů.",
-    Level.SECRET: "Zdravotní údaje a dokumenty plné osobních údajů. MCP je "
-    "nevrací nikomu.",
+    Level.SECRET: "Zdravotní údaje, dokumenty plné osobních údajů a odkazy, "
+    "které dávají přístup. MCP je nevrací nikomu.",
 }
 
 UNDOCUMENTED_APPS = {
@@ -569,7 +569,6 @@ SENSITIVITY = {
         INTERNAL: [
             "area",
             "name",
-            "token",
             "boxes",
             "cleaned_by",
             "created_by",
@@ -577,7 +576,8 @@ SENSITIVITY = {
             "closed_at",
             "confirmed_at",
             "confirmed_by",
-        ]
+        ],
+        SECRET: ["token"],
     },
     "nest_boxes.Check": {
         INTERNAL: [
