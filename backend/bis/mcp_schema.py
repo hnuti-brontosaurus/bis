@@ -797,9 +797,9 @@ def _jsonable(value):
 from cookbook.mcp_schema import DATASETS as COOKBOOK_DATASETS  # noqa: E402
 from cookbook.mcp_schema import VISIBILITY as COOKBOOK_VISIBILITY  # noqa: E402
 from cookbook.mcp_schema import Query as CookbookQuery  # noqa: E402
-from game_book.mcp_schema import DATASETS as GAME_BOOK_DATASETS  # noqa: E402
-from game_book.mcp_schema import VISIBILITY as GAME_BOOK_VISIBILITY  # noqa: E402
-from game_book.mcp_schema import Query as GameBookQuery  # noqa: E402
+from gamebook.mcp_schema import DATASETS as GAME_BOOK_DATASETS  # noqa: E402
+from gamebook.mcp_schema import VISIBILITY as GAME_BOOK_VISIBILITY  # noqa: E402
+from gamebook.mcp_schema import Query as GamebookQuery  # noqa: E402
 from nest_boxes.mcp_schema import DATASETS as NEST_BOXES_DATASETS  # noqa: E402
 from nest_boxes.mcp_schema import VISIBILITY as NEST_BOXES_VISIBILITY  # noqa: E402
 from nest_boxes.mcp_schema import Query as NestBoxesQuery  # noqa: E402
@@ -1017,7 +1017,7 @@ class CoreQuery:
         return result
 
 
-Query = merge_types("Query", (CoreQuery, GameBookQuery, CookbookQuery, NestBoxesQuery))
+Query = merge_types("Query", (CoreQuery, GamebookQuery, CookbookQuery, NestBoxesQuery))
 
 schema = strawberry.Schema(
     query=Query,

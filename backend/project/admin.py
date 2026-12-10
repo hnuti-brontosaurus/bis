@@ -28,8 +28,8 @@ class MyAdminSite(admin.AdminSite):
             "nest_boxes",
             "cookbook",
             "cookbook_categories",
-            "game_book",
-            "game_book_categories",
+            "gamebook",
+            "gamebook_categories",
         ]
         apps.sort(key=lambda value: order.index(value["app_label"]))
         return apps

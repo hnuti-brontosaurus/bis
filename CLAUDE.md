@@ -172,6 +172,12 @@ of those writes to the end of the transaction, and an `ALTER TABLE` before then
 fails with "pending trigger events". Test stacks skip migrations (`--run-syncdb`),
 so only `make dev` against a database with rows catches it.
 
+`bis/management/commands/migrate.py` overrides `migrate` to move the renamed
+apps (`game_book` → `gamebook`, `game_book_categories` →
+`gamebook_categories`) before Django plans: their tables, sequences,
+`django_migrations` rows and content types. It does nothing once a database is
+past the rename; delete it when production is.
+
 Containers run as the host UID/GID (`user: ${UID}:${GID}` in `docker-compose.yaml`, exported by the Makefile), so files written from inside (migrations, fixtures, build output) are owned by your host user. No `-u` flag or `sudo chown` needed.
 
 If you need a running container (backend shell, management command, Python with the project's deps like `googleapiclient`/`google-auth`, DB access, etc.) and none is up, ask the user to run `make dev` (or the relevant `make` target) in a separate terminal rather than installing deps on the host or starting containers yourself. The backend has real credentials (e.g. `GOOGLE_CREDENTIALS`) wired in via env, so run Google Drive / external-service code inside `bis-backend`, not in a host venv.
@@ -410,7 +416,7 @@ no DPA) has only `is_bot`, the chatbot (business ChatGPT with a DPA) both.
 - Writes are validated by the REST serializers, never a parallel copy: the
   cookbook and nest box tools call their REST viewsets as the MCP user
   (`APIRequestFactory` + `force_authenticate`), the game book tools use
-  `api.game_book.serializers.GameSerializer`, the one its future REST API
+  `api.gamebook.serializers.GameSerializer`, the one its future REST API
   needs. Every tool has `validate_only`. Games and recipes are created
   private; the docstrings tell the model to publish only when asked.
 
@@ -763,31 +769,31 @@ mockups in `mockups/`). It shares no code with the cookbook.
 
 ### Game book
 
-`backend/game_book/` is server-rendered (django-bootstrap5, Bootstrap 5.3 from
-the CDN). `static/game_book.css` defines the palette once as its own tokens
+`backend/gamebook/` is server-rendered (django-bootstrap5, Bootstrap 5.3 from
+the CDN). `static/gamebook.css` defines the palette once as its own tokens
 (`--surface`, `--primary`, …) for light and `[data-bs-theme="dark"]`, then maps
 Bootstrap's `--bs-*` variables onto them — restyle through the tokens, not per
-component. `static/game_book/theme.js` is loaded render-blocking in `<head>` and
+component. `static/gamebook/theme.js` is loaded render-blocking in `<head>` and
 sets `data-bs-theme` (and `data-theme`, which `bis/static/tinymce_dark_mode.js`
-reads for the editor skin) from localStorage `game_book_theme`, else the OS.
+reads for the editor skin) from localStorage `gamebook_theme`, else the OS.
 
 - The chips in the forms are the unchanged Django checkbox / radio inputs: the
   input is visually hidden and its label drawn as a chip (`div[id^="id_"] >
   .form-check`). The on state of the four toggle buttons is likewise pure CSS,
   `:has([class*="-fill"])`, because `toggle_state` only swaps the icon class.
 - The TinyMCE content lives in an iframe, so it is themed separately by
-  `static/game_book/editor.css`, injected through `content_style` in
+  `static/gamebook/editor.css`, injected through `content_style` in
   `game_form.js`; its colours are hardcoded copies of the tokens.
 - `add_form` clones the last formset row from the direct children of the
   button's parent, so the formset and its "add" button must share one wrapper
   (`.file-forms`).
-- Access follows the cookbook: `game_book/permissions.py` is the one place.
+- Access follows the cookbook: `gamebook/permissions.py` is the one place.
   Everyone reads public games; a signed-in user creates, and edits and
-  publishes their own; editors (`BrontosaurusMovement.game_book_editors`,
-  role `game_book_editor`, and superusers) edit and verify any. A game starts
+  publishes their own; editors (`BrontosaurusMovement.gamebook_editors`,
+  role `gamebook_editor`, and superusers) edit and verify any. A game starts
   `is_public=False`. Thumbs, favourites, watching and comments need a
   sign-in; a private comment shows only to its author, the contributor and
-  editors. `game_book/tests/` covers these rules, not the rendering.
+  editors. `gamebook/tests/` covers these rules, not the rendering.
 - `GAME_FORM_SECTIONS` in `forms.py` is the single list of `GameForm` fields and
   of the panels the edit form groups them into.
 - Every write view needs a session, so visual
@@ -964,7 +970,7 @@ are regexes over note vocabulary and dates. Non-obvious parts:
 Org `hnuti-brontosaurus`, one project per app: `backend` (Django, also the
 game book's server errors), `frontend`, `cookbook`, `nest-boxes` and
 `game-book` (browser errors only, through the Sentry loader script in
-`game_book/sentry.html`). The SPAs report only when built with
+`gamebook/sentry.html`). The SPAs report only when built with
 `VITE_ENVIRONMENT` `dev` or `prod`, which CI sets per deploy target, so local
 dev sends nothing.
 

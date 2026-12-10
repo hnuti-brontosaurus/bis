@@ -40,7 +40,7 @@ from cookbook_categories.models import (
 )
 from django.core.management.base import BaseCommand
 from donations.models import FundraisingCampaign
-from game_book_categories.models import (
+from gamebook_categories.models import (
     GameLengthCategory,
     LocationCategory,
     MaterialRequirementCategory,
@@ -94,7 +94,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument(
             "--group",
-            choices=["bis", "game_book", "cookbook", "nest_boxes"],
+            choices=["bis", "gamebook", "cookbook", "nest_boxes"],
             help="Single category group to create. Default: all. "
             "`testing_db cookbook` passes --group cookbook to keep the "
             "e2e seed fast.",
@@ -104,8 +104,8 @@ class Command(BaseCommand):
         if group is None or group == "bis":
             self.create_bis_categories()
             invalidate_cache("categories")
-        if group is None or group == "game_book":
-            self.create_game_book_categories()
+        if group is None or group == "gamebook":
+            self.create_gamebook_categories()
         if group is None or group == "cookbook":
             self.create_cookbook_categories()
             invalidate_cache("cookbook_categories")
@@ -436,7 +436,7 @@ class Command(BaseCommand):
                 "qualified_organizer": dict(name="Organizátor s kvalifikací"),
                 "fundraiser": dict(name="Fundraiser"),
                 "nest_box_manager": dict(name="Budkař"),
-                "game_book_editor": dict(name="Editor sborníku"),
+                "gamebook_editor": dict(name="Editor sborníku"),
             },
         )
 
@@ -651,7 +651,7 @@ class Command(BaseCommand):
             },
         )
 
-    def create_game_book_categories(self):
+    def create_gamebook_categories(self):
         # good emoji overview at https://www.piliapp.com/emoji/list/
         self.update_categories(
             Tag,

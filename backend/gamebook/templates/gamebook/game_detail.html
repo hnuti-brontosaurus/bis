@@ -1,0 +1,125 @@
+{% extends "gamebook/base.html" %}
+
+{% load django_bootstrap5 gamebook_tags %}
+
+{% block content %}
+    <a class="back-link" href="{% url "gamebook" %}"><i class="bi bi-chevron-left"></i>Všechny programy</a>
+
+    <div class="page-head page-head-top">
+        <div class="game-heading">
+            <div class="tag-row">
+                {% if not object.is_public %}
+                    <span class="tag tag-accent"><i class="bi bi-eye-slash"></i>neveřejný</span>
+                {% endif %}
+                {% if object.is_verified %}
+                    <span class="tag tag-primary"><i class="bi bi-patch-check"></i>ověřený</span>
+                {% endif %}
+                {% if object.is_original %}
+                    <span class="tag tag-accent">autorský program</span>
+                {% endif %}
+                {% for tag in object.tags.all %}
+                    <span class="tag">{{ tag }}</span>
+                {% endfor %}
+            </div>
+            <h1>{{ object.name }}</h1>
+            <p class="game-meta">
+                <span>{{ object.contributor }}</span>
+                {% if object.administration_unit %}<span>{{ object.administration_unit }}</span>{% endif %}
+                <span>{{ object.created_at|date:"j. n. Y" }}</span>
+                <span title="{% verbose "thumbs_up" %}">👍 {{ object.thumbs_up.count }}</span>
+                <span title="{% verbose "favourites" %}">⭐ {{ object.favourites.count }}</span>
+                <span title="{% verbose "watchers" %}">👁 {{ object.watchers.count }}</span>
+                {% if object.stars %}
+                    <span title="{% verbose "stars" %}">{{ object.get_stars_display }}</span>
+                {% endif %}
+            </p>
+        </div>
+        <div class="page-head-tools">
+            {% include "gamebook/game_actions.html" with game=object %}
+            {% if request.user|can_edit_game:object %}
+                <a class="btn btn-outline-secondary" href="{% url "edit_game" object.pk %}" role="button">
+                    <i class="bi bi-pencil"></i>Upravit</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="facts">
+        {% game_fact "physical_category" %}
+        {% game_fact "mental_category" %}
+        {% game_fact "location_category" %}
+        {% game_fact "participant_number_category" %}
+        {% game_fact "participant_age_category" %}
+        {% game_fact "game_length_category" %}
+        {% game_fact "preparation_length_category" %}
+        {% game_fact "material_requirement_category" %}
+        {% game_fact "organizers_number_category" %}
+    </div>
+
+    <div class="panel-columns">
+        <section class="panel">
+            <h2>Popis</h2>
+            {% game_section "short_description" %}
+            {% game_section "goal" %}
+            {% game_section "motivation" %}
+            {% game_section "description" %}
+            {% game_section "material" %}
+            {% game_section "notes" %}
+            {% game_section "origin" %}
+
+            {% if object.files.count %}
+                <h3 class="section-label">Soubory</h3>
+                <div class="file-row">
+                    {% for file in object.files.all %}
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ file.file.url }}" target="_blank">
+                            <i class="bi bi-file-earmark"></i>{{ file.filename }}</a>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </section>
+
+        <section class="panel">
+            <h2>Komentáře</h2>
+            {% if comments %}
+                <div>
+                    {% for comment in comments %}
+                        <div class="comment">
+                            <span class="comment-avatar">{{ comment.author|make_list|first }}</span>
+                            <div class="comment-body">
+                                <b>{{ comment.author }}</b>
+                                <span class="text-body-secondary small">{{ comment.created_at|date:"j. n. Y" }}</span>
+                                {% if not comment.is_public %}<span class="tag tag-accent">neveřejný</span>{% endif %}
+                                <div>{{ comment.comment|linebreaksbr }}</div>
+                                {% if comment.files.count %}
+                                    <div class="file-row">
+                                        {% for file in comment.files.all %}
+                                            <a class="btn btn-sm btn-outline-secondary" href="{{ file.file.url }}"
+                                               target="_blank"><i class="bi bi-file-earmark"></i>{{ file.filename }}</a>
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% if not request.user.is_authenticated %}
+                <p><a href="/login?next={{ request.path|urlencode }}">Přihlas se</a>, abys mohl komentovat.</p>
+            {% else %}
+                <form class="comment-form" method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    {% bootstrap_form form layout="floating" %}
+                    <div class="file-forms">
+                        {% bootstrap_formset formset layout="floating" %}
+                        <button class="btn btn-sm btn-outline-secondary" type="button" onclick="add_form(this);">
+                            <i class="bi bi-plus-lg"></i>Přiložit další soubor ke komentáři
+                        </button>
+                    </div>
+                    <div class="comment-form-actions">
+                        {% bootstrap_button button_type="submit" content="Okomentovat" %}
+                    </div>
+                </form>
+            {% endif %}
+        </section>
+    </div>
+{% endblock %}

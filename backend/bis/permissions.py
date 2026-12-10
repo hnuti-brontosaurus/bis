@@ -81,8 +81,8 @@ class Permissions:
             "cookbook_categories",
         ]
 
-    def is_game_book(self):
-        return self.model._meta.app_label in ["game_book", "game_book_categories"]
+    def is_gamebook(self):
+        return self.model._meta.app_label in ["gamebook", "gamebook_categories"]
 
     def is_cookbook(self):
         return self.model._meta.app_label in ["cookbook", "cookbook_categories"]
@@ -91,7 +91,7 @@ class Permissions:
         return self.model._meta.app_label == "nest_boxes"
 
     def is_superuser_only(self):
-        return self.is_game_book() or self.is_cookbook() or self.is_nest_boxes()
+        return self.is_gamebook() or self.is_cookbook() or self.is_nest_boxes()
 
     def filter_queryset(self, queryset):
         if self.can_view_all_objs():

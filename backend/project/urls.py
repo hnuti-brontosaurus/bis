@@ -43,7 +43,7 @@ urlpatterns = [
     path("_nested_admin/", include("nested_admin.urls")),
     path("tinymce/", include("tinymce.urls")),
     path(f"{settings.API_BASE}", include("api.urls")),
-    path("sbornik/", include("game_book.urls")),
+    path("sbornik/", include("gamebook.urls")),
     path("stary/", include("old_bis.urls")),
     path("docs/", data_sensitivity, name="data_sensitivity"),
     # OAuth 2.0 Authorization Server Metadata (RFC 8414, required by MCP spec)

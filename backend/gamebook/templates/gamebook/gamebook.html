@@ -1,0 +1,111 @@
+{% extends "gamebook/base.html" %}
+
+{% load django_bootstrap5 static gamebook_tags %}
+
+{% block content %}
+    <div class="page-head">
+        <h1>Programy</h1>
+        <form class="page-head-tools search-form" onsubmit="handle_quick_search_form_submit(this, event)" id="search_form">
+            <label class="search-field">
+                <i class="bi bi-search"></i>
+                <input type="text" name="search_input" id="search_input" placeholder="Hledej v textu"
+                       {% if form.search_input.value %}value="{{ form.search_input.value }}" {% endif %}>
+            </label>
+            <input type="submit" class="btn btn-primary" value="Hledej">
+            <select name="order" id="order" class="form-select w-auto" aria-label="{{ form.order.label }}"
+                    onchange="this.form.submit()">
+                {% for value, option in form.fields.order.choices %}
+                    <option value="{{ value }}"
+                            {% if value == form.order.value %}selected{% endif %}>{{ option }}</option>
+                {% endfor %}
+            </select>
+        </form>
+    </div>
+
+    <div class="chip-row">
+        <button type="button" class="chip{% if request.GET.tags == "2" %} active{% endif %}"
+                onclick="handle_quick_search_button_submit({tags: '2'})">🤝 Seznamky
+        </button>
+        <button type="button" class="chip{% if request.GET.tags == "7" %} active{% endif %}"
+                onclick="handle_quick_search_button_submit({tags: '7'})">🐁 Drobničky
+        </button>
+        <button type="button" class="chip{% if request.GET.tags == "8" %} active{% endif %}"
+                onclick="handle_quick_search_button_submit({tags: '8'})">🌱 Eko
+        </button>
+        {% if request.user.is_authenticated %}
+            <button type="button" class="chip{% if request.GET.only_my_games %} active{% endif %}"
+                    onclick="handle_quick_search_button_submit({only_my_games: 'on'})">🐷 Mé
+            </button>
+            <button type="button" class="chip{% if request.GET.only_my_favourites %} active{% endif %}"
+                    onclick="handle_quick_search_button_submit({only_my_favourites: 'on'})">⭐ Mnou oblíbené
+            </button>
+        {% endif %}
+        <button type="button" class="chip{% if request.GET.is_verified %} active{% endif %}"
+                onclick="handle_quick_search_button_submit({is_verified: 'on'})">✅ Ověřené
+        </button>
+        <span class="flex-grow-1"></span>
+        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="location.search = ''">
+            <i class="bi bi-x-lg"></i>Reset
+        </button>
+        <a class="btn btn-sm btn-outline-secondary" data-bs-toggle="offcanvas" href="#filterPanel" role="button">
+            <i class="bi bi-funnel"></i>Vlastní filtry</a>
+    </div>
+
+    <form class="offcanvas offcanvas-end" tabindex="-1" id="filterPanel" aria-labelledby="filterPanelLabel"
+          method="get">
+        <div class="offcanvas-header">
+            <h2 class="offcanvas-title" id="filterPanelLabel">Vlastní filtry</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
+        <div class="offcanvas-body">
+            {% bootstrap_form form layout="floating" %}
+        </div>
+        <div class="offcanvas-header justify-content-end gap-2">
+            <button type="button" class="btn btn-outline-secondary" onclick="location.search = ''">
+                Reset
+            </button>
+            {% bootstrap_button button_type="submit" content="Hledat" %}
+        </div>
+    </form>
+
+    <div class="game-grid">
+        {% for game in games %}
+            <article class="game-card" onclick="location.href = '{% url "game" game.pk %}'">
+                <div class="game-card-body">
+                    {% if not game.is_public %}
+                        <div class="tag-row"><span class="tag tag-accent"><i class="bi bi-eye-slash"></i>neveřejný</span></div>
+                    {% endif %}
+                    <h3><a href="{% url "game" game.pk %}">{{ game.name }}</a></h3>
+                    <p class="game-card-description">{{ game.short_description }}</p>
+                    {% include "gamebook/game_actions.html" %}
+                </div>
+                <div class="game-card-emojis">
+                    <span>{% for tag in game.tags.all %}{% category_emoji tag %}{% endfor %}</span>
+                    <span>
+                        {% category_emoji game.physical_category %}
+                        {% category_emoji game.mental_category %}
+                    </span>
+                    <span>{% for c in game.location_category.all %}{% category_emoji c %}{% endfor %}</span>
+                    <span>{% for c in game.participant_number_category.all %}{% category_emoji c %}{% endfor %}</span>
+                    <span>{% for c in game.participant_age_category.all %}{% category_emoji c %}{% endfor %}</span>
+                    <span>
+                        {% category_emoji game.game_length_category %}
+                        {% category_emoji game.preparation_length_category %}
+                        {% category_emoji game.material_requirement_category %}
+                        {% category_emoji game.organizers_number_category %}
+                    </span>
+                </div>
+            </article>
+        {% empty %}
+            <p class="text-body-secondary">Žádný program tu není. Zkus upravit filtry.</p>
+        {% endfor %}
+    </div>
+
+    <div id="pagination">
+        {% bootstrap_pagination games url=url size="sm" %}
+    </div>
+{% endblock %}
+
+{% block extra_script %}
+    <script src="{% static "gamebook/gamebook.js" %}"></script>
+{% endblock %}

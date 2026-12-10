@@ -1,0 +1,73 @@
+{% extends 'django_bootstrap5/bootstrap5.html' %}
+
+{% load django_bootstrap5 %}
+{% load static %}
+{% load gamebook_tags %}
+
+{% block bootstrap5_extra_head %}
+    {# render-blocking on purpose: the theme has to be on <html> before first paint #}
+    <script src="{% static "gamebook/theme.js" %}"></script>
+    {% sentry %}
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.3/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" />
+    <link rel="stylesheet" href="{% static "gamebook/fonts.css" %}" />
+    <link rel="stylesheet" href="{% static "gamebook.css" %}" />
+{% endblock %}
+{% block bootstrap5_title %}SHB{% endblock %}
+
+{% block bootstrap5_content %}
+<header class="site-header user-select-none">
+    <div class="site-header-inner">
+        <a class="brand" href="{% url "gamebook" %}"><img class="brand-logo-light" src="{% static "logo/br_green_right.png" %}" alt=""><img class="brand-logo-dark" src="{% static "logo/br_white_right.png" %}" alt="">Sborník HB</a>
+        <nav class="site-nav">
+            {% for slug, name in pages.items %}
+                <a {% if page == slug %}class="active" aria-current="page"{% endif %}
+                   href="{% url slug %}">{{ name }}</a>
+            {% endfor %}
+        </nav>
+        <div class="header-tools">
+            <div class="dropdown">
+                <button class="header-button" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-person"></i>
+                    <span class="header-user-name">
+                        {% if request.user.is_authenticated %}{{ request.user.get_name }}{% else %}Nepřihlášen{% endif %}
+                    </span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    {% if request.user.is_authenticated %}
+                        <li><a class="dropdown-item" href="mailto: lamanchy@gmail.com">Zaslat feedback</a></li>
+                        <li><a class="dropdown-item" href="/profil/{{ request.user.id }}">Můj profil</a></li>
+                        <li><a class="dropdown-item" href="/logout">Odhlásit se</a></li>
+                    {% else %}
+                        <li><a class="dropdown-item" href="/login?next=/sbornik/">Přihlásit se</a></li>
+                    {% endif %}
+                </ul>
+            </div>
+            <button class="header-button" type="button" onclick="toggle_theme()"
+                    title="Přepnout světlý a tmavý režim" aria-label="Přepnout světlý a tmavý režim">
+                <i class="bi bi-moon theme-icon-light"></i>
+                <i class="bi bi-sun theme-icon-dark"></i>
+            </button>
+        </div>
+    </div>
+</header>
+
+<div class="container fixed-top pt-4">
+    {% autoescape off %}{% bootstrap_messages %}{% endautoescape %}
+</div>
+
+<main class="page">
+    {% block content %}{% endblock %}
+</main>
+
+{% endblock %}
+
+{% block bootstrap5_extra_script %}
+    <script type="text/javascript">window.CSRF_TOKEN = "{{ csrf_token }}"; </script>
+    <script src="https://cdn.jsdelivr.net/npm/jquery@3.5.0/dist/jquery.slim.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios@1.3.3/dist/axios.min.js"></script>
+    <script src="{% static 'gamebook/base.js' %}"></script>
+    {% block extra_script %}{% endblock %}
+{% endblock %}

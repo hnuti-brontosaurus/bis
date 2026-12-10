@@ -4,7 +4,7 @@
 //
 // It is regenerated from backend/translation/{model,string}_translations.yaml
 // by backend/translation/generate_translations.py whenever the yamls change.
-// source-hash: 8fccca80c5ef88f9
+// source-hash: 5734c20e183457f3
 
 export const baseAddress = { _name: 'Adresa', _name_plural: 'Adresa' } as const
 
@@ -202,7 +202,7 @@ export const brontosaurusMovement = {
   ],
   fundraisers: ['Fundraiseři', 'Mají přístup k telesales a vidí dárce'],
   nest_box_managers: ['Budkaři', 'Spravují všechny oblasti databáze budek'],
-  game_book_editors: [
+  gamebook_editors: [
     'Editoři sborníku',
     'Upravují a ověřují všechny programy ve sborníku',
   ],

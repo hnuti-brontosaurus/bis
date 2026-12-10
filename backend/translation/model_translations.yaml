@@ -185,7 +185,7 @@ BrontosaurusMovement:
     nest_box_managers:
       - Budkaři
       - Spravují všechny oblasti databáze budek
-    game_book_editors:
+    gamebook_editors:
       - Editoři sborníku
       - Upravují a ověřují všechny programy ve sborníku
 

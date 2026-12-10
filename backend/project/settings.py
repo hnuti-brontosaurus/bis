@@ -84,8 +84,8 @@ INSTALLED_APPS = [
     "oauth_dcr",
     "strawberry_django",
     "mcp_server",
-    "game_book",
-    "game_book_categories",
+    "gamebook",
+    "gamebook_categories",
     "old_bis",
     "cookbook",
     "cookbook_categories",
@@ -405,7 +405,7 @@ THUMBNAIL_SIZES = {
 BOOTSTRAP5 = {
     "required_css_class": "required",
     "field_renderers": {
-        "default": "game_book.filters.GameBookFieldRenderer",
+        "default": "gamebook.filters.GamebookFieldRenderer",
     },
 }
 LOGIN_URL = "/logout"
