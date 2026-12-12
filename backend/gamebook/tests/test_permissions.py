@@ -1,7 +1,7 @@
 import pytest
 from bis.models import User
 from django.urls import reverse
-from gamebook.models import Comment
+from gamebook.models import Comment, Game
 
 
 def client_for(client, user):
@@ -142,3 +142,63 @@ def test_private_comments_show_to_author_contributor_and_editors(
 
     shown = {comment.comment for comment in response.context["comments"]}
     assert shown == ({"veřejný", "soukromý"} if sees_private else {"veřejný"})
+
+
+@pytest.mark.parametrize(
+    ("viewer", "deleted"),
+    [("other_user", False), ("contributor", True), ("editor", True)],
+)
+def test_only_contributor_and_editors_delete_games(
+    request, client, public_game, viewer, deleted
+):
+    client = client_for(client, request.getfixturevalue(viewer))
+
+    response = client.post(reverse("delete_game", kwargs={"pk": public_game.pk}))
+
+    assert response.status_code == (302 if deleted else 403)
+    assert Game.objects.filter(pk=public_game.pk).exists() != deleted
+
+
+def test_deleting_a_hidden_game_is_a_404(client, other_user, private_game):
+    client = client_for(client, other_user)
+
+    response = client.post(reverse("delete_game", kwargs={"pk": private_game.pk}))
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("viewer", "deleted"),
+    [
+        ("other_user", False),
+        ("commenter", True),
+        ("contributor", True),
+        ("editor", True),
+    ],
+)
+def test_comment_is_deleted_by_its_author_contributor_and_editors(
+    request, client, movement, public_game, viewer, deleted
+):
+    commenter = User.objects.create(email="commenter@example.com")
+    comment = Comment.objects.create(game=public_game, author=commenter, comment="x")
+    user = commenter if viewer == "commenter" else request.getfixturevalue(viewer)
+
+    response = client_for(client, user).post(
+        reverse("delete_comment", kwargs={"pk": comment.pk})
+    )
+
+    assert response.status_code == (302 if deleted else 403)
+    assert Comment.objects.filter(pk=comment.pk).exists() != deleted
+
+
+def test_deleting_a_hidden_comment_is_a_404(client, other_user, public_game, movement):
+    commenter = User.objects.create(email="commenter@example.com")
+    comment = Comment.objects.create(
+        game=public_game, author=commenter, comment="x", is_public=False
+    )
+
+    response = client_for(client, other_user).post(
+        reverse("delete_comment", kwargs={"pk": comment.pk})
+    )
+
+    assert response.status_code == 404

@@ -8,11 +8,12 @@ import base64
 import binascii
 
 from api.gamebook.serializers import GameFileSerializer, GameSerializer
+from bis.models import User
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from gamebook.models import Game, GameFile
-from gamebook.permissions import can_edit_game, filter_visible_games
+from gamebook.permissions import can_edit_game, filter_visible_games, is_editor
 from mcp_server import MCPToolset
 
 
@@ -36,7 +37,10 @@ class GamebookTools(MCPToolset):
     """Creating and editing games of the game book (sborník)."""
 
     def gamebook_create_game(
-        self, game: dict, validate_only: bool = False
+        self,
+        game: dict,
+        contributor_email: str | None = None,
+        validate_only: bool = False,
     ) -> dict | str:
         """Create a game book game. It is created private (`is_public: false`,
         seen only by you and the editors) unless the user explicitly asks to
@@ -59,31 +63,41 @@ class GamebookTools(MCPToolset):
 
         Args:
             game: The game's fields.
+            contributor_email: The BIS account to credit as the game's
+                contributor, when it is not you; game book editors only.
             validate_only: Only check the fields, save nothing.
 
         Returns:
             The game's id and URL, or the errors, one `field: message` a line.
         """
-        return self._run(self._create, game, validate_only)
+        return self._run(self._create, game, contributor_email, validate_only)
 
     def gamebook_update_game(
-        self, game_id: int, changes: dict, validate_only: bool = False
+        self,
+        game_id: int,
+        changes: dict,
+        contributor_email: str | None = None,
+        validate_only: bool = False,
     ) -> dict | str:
         """Change fields of a game book game you contributed, or of any game if
         you are a game book editor. Fields as in `gamebook_create_game`; only
         the given ones change, a list of slugs replaces the whole list. Set
-        `is_public` only when the user asks to publish or hide the game; games
-        are never deleted, only hidden.
+        `is_public` only when the user asks to publish or hide the game.
+        Deleting a game is done in the game book itself, not here.
 
         Args:
             game_id: The game's id.
             changes: The fields to change.
+            contributor_email: Credit another BIS account as the game's
+                contributor; game book editors only.
             validate_only: Only check the changes, save nothing.
 
         Returns:
             The game's id and URL, or the errors, one `field: message` a line.
         """
-        return self._run(self._update, game_id, changes, validate_only)
+        return self._run(
+            self._update, game_id, changes, contributor_email, validate_only
+        )
 
     def gamebook_add_file(
         self, game_id: int, filename: str, data_base64: str
@@ -145,15 +159,33 @@ class GamebookTools(MCPToolset):
             "is_public": game.is_public,
         }
 
-    def _create(self, data, validate_only):
+    def _contributor(self, email):
+        if not is_editor(self.request.user):
+            raise GamebookError("only game book editors may name the contributor.")
+        contributor = User.get(email=email)
+        if contributor is None:
+            raise GamebookError(f"there is no BIS account with the email {email}.")
+        return contributor
+
+    def _create(self, data, contributor_email, validate_only):
+        contributor = (
+            self._contributor(contributor_email)
+            if contributor_email
+            else self.request.user
+        )
         return self._save_game(
-            GameSerializer(data=data), validate_only, contributor=self.request.user
+            GameSerializer(data=data), validate_only, contributor=contributor
         )
 
-    def _update(self, game_id, changes, validate_only):
+    def _update(self, game_id, changes, contributor_email, validate_only):
         game = self._editable_game(game_id)
+        extra = (
+            {"contributor": self._contributor(contributor_email)}
+            if contributor_email
+            else {}
+        )
         return self._save_game(
-            GameSerializer(game, data=changes, partial=True), validate_only
+            GameSerializer(game, data=changes, partial=True), validate_only, **extra
         )
 
     def _add_file(self, game_id, filename, data_base64):

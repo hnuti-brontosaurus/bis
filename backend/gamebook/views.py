@@ -6,13 +6,14 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.forms import inlineformset_factory
 from django.http import Http404, JsonResponse
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DetailView, TemplateView, UpdateView
 from django.views.generic.edit import ModelFormMixin
 from gamebook.forms import CommentForm, FilterForm, GameForm
 from gamebook.models import Comment, CommentFile, Game, GameFile
 from gamebook.permissions import (
+    can_delete_comment,
     can_edit_game,
     filter_visible_comments,
     filter_visible_games,
@@ -128,21 +129,25 @@ class FormsetHandlingMixin:
         return self.render_to_response(self.get_context_data(formset=formset))
 
 
-class NewGameView(LoginRequiredMixin, FormsetHandlingMixin, CreateView):
+class GameFormMixin:
     model = Game
     form_class = GameForm
     formset_class = GameFileFormSet
+
+    def get_form_kwargs(self):
+        return {**super().get_form_kwargs(), "user": self.request.user}
+
+
+class NewGameView(LoginRequiredMixin, GameFormMixin, FormsetHandlingMixin, CreateView):
     extra_context = {"page": "new_game", **pages}
 
     def form_valid(self, form):
-        form.instance.contributor = self.request.user
+        if not form.instance.contributor_id:
+            form.instance.contributor = self.request.user
         return super().form_valid(form)
 
 
-class EditGameView(LoginRequiredMixin, FormsetHandlingMixin, UpdateView):
-    model = Game
-    form_class = GameForm
-    formset_class = GameFileFormSet
+class EditGameView(LoginRequiredMixin, GameFormMixin, FormsetHandlingMixin, UpdateView):
     extra_context = {**pages}
 
     def get_object(self, queryset=None):
@@ -223,3 +228,29 @@ def toggle(request, pk, what):
         raise Http404
 
     return JsonResponse({"on": on})
+
+
+@require_POST
+@login_required
+def delete_game(request, pk):
+    game = get_object_or_404(filter_visible_games(request.user, Game.objects), pk=pk)
+    if not can_edit_game(request.user, game):
+        raise PermissionDenied
+    game.delete()
+    messages.info(request, f"Program {game.name} smazán")
+    return redirect("gamebook")
+
+
+@require_POST
+@login_required
+def delete_comment(request, pk):
+    games = filter_visible_games(request.user, Game.objects.all())
+    comment = get_object_or_404(
+        filter_visible_comments(request.user, Comment.objects.filter(game__in=games)),
+        pk=pk,
+    )
+    if not can_delete_comment(request.user, comment):
+        raise PermissionDenied
+    comment.delete()
+    messages.info(request, "Komentář smazán")
+    return redirect("game", pk=comment.game_id)

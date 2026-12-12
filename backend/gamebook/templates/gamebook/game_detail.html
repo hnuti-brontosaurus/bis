@@ -88,6 +88,14 @@
                                 <b>{{ comment.author }}</b>
                                 <span class="text-body-secondary small">{{ comment.created_at|date:"j. n. Y" }}</span>
                                 {% if not comment.is_public %}<span class="tag tag-accent">neveřejný</span>{% endif %}
+                                {% if request.user|can_delete_comment:comment %}
+                                    <form class="d-inline" method="post" action="{% url "delete_comment" comment.pk %}"
+                                          onsubmit="return confirm('Opravdu smazat komentář?')">
+                                        {% csrf_token %}
+                                        <button class="btn btn-sm btn-link text-danger p-0 ms-1" type="submit"
+                                                title="Smazat komentář" aria-label="Smazat komentář"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                {% endif %}
                                 <div>{{ comment.comment|linebreaksbr }}</div>
                                 {% if comment.files.count %}
                                     <div class="file-row">

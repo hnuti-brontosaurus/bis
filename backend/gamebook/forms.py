@@ -5,6 +5,7 @@ from django.forms import Form, ModelForm, TextInput
 from django.forms.utils import ErrorList
 from django.utils.safestring import mark_safe
 from gamebook.models import Comment, Game
+from gamebook.permissions import is_editor
 from gamebook_categories.models import (
     GameLengthCategory,
     LocationCategory,
@@ -211,7 +212,9 @@ class GameForm(ModelForm):
         instance=None,
         use_required_attribute=None,
         renderer=None,
+        user=None,
     ):
+        self.user = user
         super().__init__(
             data,
             files,
@@ -225,13 +228,36 @@ class GameForm(ModelForm):
             use_required_attribute,
             renderer,
         )
-        if not self.instance.contributor_id:
+        if is_editor(user):
+            current = (
+                self.instance.contributor if self.instance.contributor_id else user
+            )
+            self.fields["contributor"] = forms.EmailField(
+                label=_("models.Game.fields.contributor"),
+                required=False,
+                help_text=f"Autor je {current}. Hru předáš jinému autorovi "
+                "zadáním e-mailu jeho účtu v BISu.",
+            )
+        elif not self.instance.contributor_id:
             self.fields.pop("contributor")
         else:
             self.fields["contributor"].choices = [
                 (self.instance.contributor.id, self.instance.contributor)
             ]
             self.fields["contributor"].disabled = True
+
+    def clean_contributor(self):
+        if not is_editor(self.user):
+            return self.cleaned_data["contributor"]
+        email = self.cleaned_data["contributor"]
+        if not email:
+            return (
+                self.instance.contributor if self.instance.contributor_id else self.user
+            )
+        contributor = User.get(email=email)
+        if contributor is None:
+            raise forms.ValidationError("V BISu není účet s tímto e-mailem.")
+        return contributor
 
     def sections(self):
         return [

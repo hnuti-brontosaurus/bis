@@ -807,12 +807,15 @@ reads for the editor skin) from localStorage `gamebook_theme`, else the OS.
   button's parent, so the formset and its "add" button must share one wrapper
   (`.file-forms`).
 - Access follows the cookbook: `gamebook/permissions.py` is the one place.
-  Everyone reads public games; a signed-in user creates, and edits and
-  publishes their own; editors (`BrontosaurusMovement.gamebook_editors`,
-  role `gamebook_editor`, and superusers) edit and verify any. A game starts
-  `is_public=False`. Thumbs, favourites, watching and comments need a
+  Everyone reads public games; a signed-in user creates, and edits, publishes
+  and deletes their own; editors (`BrontosaurusMovement.gamebook_editors`,
+  role `gamebook_editor`, superusers and bots) edit, delete and verify any,
+  and alone hand a game to another contributor (an email field in the form,
+  `contributor_email` over MCP; recipes the same through `chef_id`). A game
+  starts `is_public=False`. Thumbs, favourites, watching and comments need a
   sign-in; a private comment shows only to its author, the contributor and
-  editors. `gamebook/tests/` covers these rules, not the rendering.
+  editors, and those three may delete it. `gamebook/tests/` covers these
+  rules, not the rendering.
 - `GAME_FORM_SECTIONS` in `forms.py` is the single list of `GameForm` fields and
   of the panels the edit form groups them into.
 - Every write view needs a session, so visual

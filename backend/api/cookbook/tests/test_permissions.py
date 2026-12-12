@@ -196,6 +196,30 @@ def test_recipe_chef_cannot_create_under_other_chef(
 
 
 @pytest.mark.django_db
+def test_recipe_chef_cannot_hand_own_recipe_to_other_chef(
+    api_client, recipe, other_chef
+):
+    response = api_client.patch(
+        f"/api/cookbook/recipes/{recipe.id}/",
+        {"chef_id": other_chef.id},
+        format="json",
+    )
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_recipe_editor_hands_recipe_to_other_chef(editor_client, recipe, other_chef):
+    response = editor_client.patch(
+        f"/api/cookbook/recipes/{recipe.id}/",
+        {"chef_id": other_chef.id},
+        format="json",
+    )
+    assert response.status_code == 200
+    recipe.refresh_from_db()
+    assert recipe.chef == other_chef
+
+
+@pytest.mark.django_db
 def test_menu_list_anon_sees_only_shared(
     anon_client, other_menu_shared, other_menu_private
 ):

@@ -220,3 +220,28 @@ def test_invalid_base64_is_reported(contributor, public_game):
     result = tools_for(contributor).gamebook_add_file(public_game.id, "a.pdf", "!!")
 
     assert result.startswith("Error: data_base64 is not base64")
+
+
+def test_editor_credits_another_contributor(editor, other_user, game_data):
+    result = tools_for(editor).gamebook_create_game(
+        game_data, contributor_email=other_user.email.upper()
+    )
+
+    assert Game.objects.get(id=result["id"]).contributor == other_user
+
+
+def test_only_editors_name_the_contributor(contributor, other_user, game_data):
+    result = tools_for(other_user).gamebook_create_game(
+        game_data, contributor_email=contributor.email
+    )
+
+    assert result == "Error: only game book editors may name the contributor."
+    assert not Game.objects.filter(name=game_data["name"]).exists()
+
+
+def test_unknown_contributor_is_reported(editor, public_game):
+    result = tools_for(editor).gamebook_update_game(
+        public_game.id, {}, contributor_email="nobody@example.com"
+    )
+
+    assert result == "Error: there is no BIS account with the email nobody@example.com."

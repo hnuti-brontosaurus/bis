@@ -41,10 +41,19 @@
         </section>
 
         <div class="save-bar">
+            {% if page != "new_game" %}
+                <button class="btn btn-outline-danger me-auto" type="submit" form="delete-game"
+                        onclick="return confirm('Opravdu smazat program {{ object.name|escapejs }}? Smaže se i s komentáři a soubory.')">
+                    <i class="bi bi-trash"></i>Smazat program
+                </button>
+            {% endif %}
             {% bootstrap_button button_type="reset" button_class="btn-outline-secondary" content="Resetovat změny" %}
             {% bootstrap_button button_type="submit" content="Uložit" %}
         </div>
     </form>
+    {% if page != "new_game" %}
+        <form id="delete-game" method="post" action="{% url "delete_game" object.pk %}">{% csrf_token %}</form>
+    {% endif %}
 {% endblock %}
 
 {% block extra_script %}

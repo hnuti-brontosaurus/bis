@@ -7,11 +7,14 @@ Visibility:
     its author, the game's contributor and editors.
 
 Writes:
-  * Game: any signed-in user creates; the contributor edits their own, an
-    editor edits any. Only the contributor or an editor publishes.
+  * Game: any signed-in user creates; the contributor edits and deletes their
+    own, an editor edits and deletes any and alone hands a game to another
+    contributor. Only the contributor or an editor publishes.
   * is_verified: editors only.
   * Thumbs up, favourites, watching, comments: any signed-in user, on a game
     they can see.
+  * Deleting a comment: its author, the game's contributor and editors; nobody
+    edits one.
 
 Editors are `BrontosaurusMovement.gamebook_editors`, superusers and the bots.
 """
@@ -45,3 +48,10 @@ def filter_visible_comments(user, queryset):
             Q(is_public=True) | Q(author=user) | Q(game__contributor=user)
         )
     return queryset.filter(is_public=True)
+
+
+def can_delete_comment(user, comment):
+    return is_editor(user) or (
+        user.is_authenticated
+        and user.id in (comment.author_id, comment.game.contributor_id)
+    )

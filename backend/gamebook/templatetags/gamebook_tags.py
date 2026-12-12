@@ -18,6 +18,11 @@ def can_edit_game(user, game):
 
 
 @register.filter
+def can_delete_comment(user, comment):
+    return permissions.can_delete_comment(user, comment)
+
+
+@register.filter
 def is_gamebook_editor(user):
     return permissions.is_editor(user)
 

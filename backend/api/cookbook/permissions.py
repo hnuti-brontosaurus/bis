@@ -16,7 +16,8 @@ Writes:
   * Chef: a user creates / edits only their own chef row; never deletes.
   * Ingredient: any chef can create / edit / delete. The DB PROTECTs deletion
     of ingredients still referenced by a recipe.
-  * Recipe: chef creates / edits / deletes own; editor edits / deletes any.
+  * Recipe: chef creates / edits / deletes own; editor edits / deletes any
+    and alone hands a recipe to another chef.
     Any chef duplicates a recipe they can read, into their own.
   * Menu: chef creates / edits / deletes own; editor edits / deletes any.
   * Recipe / ingredient / step / tip photo: created by whoever may edit the recipe.
@@ -233,7 +234,11 @@ class CookbookAccessPermission(BasePermission):
             )
 
         if model is Recipe:
-            return self._matches(request, obj, "chef_id", user.chef.id)
+            owns = self._matches(request, obj, "chef_id", user.chef.id)
+            keeps_chef = "chef_id" not in request.data or self._matches(
+                request, None, "chef_id", user.chef.id
+            )
+            return owns and keeps_chef
 
         if model in PHOTO_MODELS:
             # Deleting a photo goes through the recipe save.
