@@ -55,29 +55,29 @@ class GamebookView(TemplateView):
         context["form"] = form = FilterForm(self.request.GET, user=self.request.user)
         form.hide_validation_classes = True
 
-        if form.is_valid():
-            data = form.cleaned_data
-            for field, value in data.items():
-                if not value:
-                    pass
-                elif field == "order":
-                    games = games.order_by(data["order"])  # todo order by other fields
-                elif field == "search_input":
-                    games = games.search(value)
-                elif field.endswith("category") or field == "tags":
-                    games = games.filter(**{f"{field}__in": value})
-                elif field == "only_my_games":
-                    games = games.filter(contributor=self.request.user)
-                elif field == "only_my_favourites":
-                    games = games.filter(favourites=self.request.user)
-                elif field == "only_watched_by_me":
-                    games = games.filter(watchers=self.request.user)
-                elif field == "contributor":
-                    games = games.filter(contributor___str__icontains=value)
-                else:
-                    games = games.filter(**{field: value})
-        else:
-            assert False
+        # a value the form rejects (a stale link, a contributor whose games are
+        # gone) drops that one filter: cleaned_data keeps the valid fields
+        form.is_valid()
+        data = form.cleaned_data
+        for field, value in data.items():
+            if not value:
+                pass
+            elif field == "order":
+                games = games.order_by(data["order"])  # todo order by other fields
+            elif field == "search_input":
+                games = games.search(value)
+            elif field.endswith("category") or field == "tags":
+                games = games.filter(**{f"{field}__in": value})
+            elif field == "only_my_games":
+                games = games.filter(contributor=self.request.user)
+            elif field == "only_my_favourites":
+                games = games.filter(favourites=self.request.user)
+            elif field == "only_watched_by_me":
+                games = games.filter(watchers=self.request.user)
+            elif field == "contributor":
+                games = games.filter(contributor___str__icontains=value)
+            else:
+                games = games.filter(**{field: value})
 
         paginator = Paginator(games, 12)
         page = self.request.GET.get("page")
