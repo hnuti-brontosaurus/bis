@@ -3,6 +3,8 @@ from bis.views import (
     MCPClientRegistrationView,
     OAuthAuthorizationServerMetadataView,
     data_sensitivity,
+    docs_ai,
+    docs_index,
 )
 from django.conf import settings
 from django.conf.urls.static import static
@@ -28,7 +30,9 @@ urlpatterns = [
     path(f"{settings.API_BASE}", include("api.urls")),
     path("sbornik/", include("gamebook.urls")),
     path("stary/", include("old_bis.urls")),
-    path("docs/", data_sensitivity, name="data_sensitivity"),
+    path("docs/", docs_index, name="docs"),
+    path("docs/sensitivity/", data_sensitivity, name="data_sensitivity"),
+    path("docs/ai/", docs_ai, name="docs_ai"),
     # OAuth 2.0 Authorization Server Metadata (RFC 8414, required by MCP spec)
     path(
         ".well-known/oauth-authorization-server",

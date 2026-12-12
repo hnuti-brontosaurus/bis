@@ -1,0 +1,166 @@
+{% extends "docs/base.html" %}
+{% load static %}
+
+{% block title %}BIS v AI{% endblock %}
+
+{% block style %}
+    code {
+      padding: 1px 6px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--surface);
+      font-size: 14px;
+    }
+
+    ol.steps { counter-reset: step; list-style: none; margin: 24px 0 0; padding: 0; }
+
+    .steps > li {
+      counter-increment: step;
+      position: relative;
+      margin: 0 0 32px;
+      padding-left: 44px;
+    }
+
+    .steps > li::before {
+      content: counter(step);
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--internal);
+      color: var(--surface);
+      font-weight: 600;
+      line-height: 30px;
+      text-align: center;
+    }
+
+    .steps h3 { margin: 3px 0 8px; font-size: 17px; }
+
+    .steps img {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      margin-top: 8px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+
+    ul { max-width: 70ch; margin: 0 0 12px; padding-left: 20px; color: var(--muted); }
+    li { margin-bottom: 4px; }
+    strong { color: var(--text); }
+{% endblock %}
+
+{% block content %}
+  <h1>BIS v AI</h1>
+  <p>
+    BIS má MCP server: rozhraní, přes které se AI asistent jako Claude může
+    sám dívat do BISu a zapisovat do něj. Stačí se ho zeptat, kolik je ve
+    sborníku her drobniček, nebo ho požádat, ať do kuchařky přidá recept.
+  </p>
+  <p>Claude uvidí a smí měnit jen to, co ty sám v BISu:</p>
+  <ul>
+    <li><strong>Sborník her</strong>: veřejné hry čte každý, své hry může každý přihlášený zakládat a upravovat.</li>
+    <li><strong>Kuchařka</strong>: veřejné recepty čte každý, recepty zapisuje kuchař s profilem z <a href="/kucharka/ucet/">kuchařky</a>.</li>
+    <li><strong>Budky</strong>: veřejné statistiky pro všechny, oblasti a kontroly pro budkaře a předsednictva článků.</li>
+    <li>
+      <strong>Akce, lidé, dárci a další data BISu</strong> zatím AI nedostane,
+      dokud nebudou smlouvy o zpracování osobních údajů. Zdravotní údaje
+      nedostane nikdy. Co je jak citlivé, ukazuje
+      <a href="{% url 'data_sensitivity' %}">přehled citlivosti dat</a>.
+    </li>
+  </ul>
+  <p>
+    Návod je pro <a href="https://claude.ai">claude.ai</a> a stačí na něj
+    bezplatný účet. Jiné AI aplikace, které umí MCP, se připojují stejně: adresou
+    <code>{{ mcp_url }}</code> a přihlášením do BISu.
+  </p>
+
+  <h2>Připojení krok za krokem</h2>
+  <ol class="steps">
+    <li>
+      <h3>Otevři nastavení</h3>
+      <p>Na claude.ai klikni vlevo dole na své jméno a vyber <strong>Settings</strong>.</p>
+      <img src="{% static 'docs/ai/1-settings.webp' %}" width="1535" height="826" loading="lazy"
+           alt="Menu účtu na claude.ai s položkou Settings">
+    </li>
+    <li>
+      <h3>Přejdi na pluginy</h3>
+      <p>
+        V nastavení vyber <strong>Plugins</strong> a klikni na
+        <strong>Find and add more plugins</strong>. Na stejnou stránku vede
+        i <strong>Plugins</strong> v levém menu.
+      </p>
+      <img src="{% static 'docs/ai/2-plugins.webp' %}" width="1535" height="822" loading="lazy"
+           alt="Nastavení, sekce Plugins s odkazem Find and add more plugins">
+    </li>
+    <li>
+      <h3>Přidej vlastní konektor</h3>
+      <p>Vpravo nahoře klikni na <strong>Add</strong> a vyber <strong>Add custom connector</strong>.</p>
+      <img src="{% static 'docs/ai/3-add-connector.webp' %}" width="1535" height="826" loading="lazy"
+           alt="Stránka Plugins s rozbaleným menu Add a položkou Add custom connector">
+    </li>
+    <li>
+      <h3>Zadej adresu BISu</h3>
+      <p>Do <strong>Server URL</strong> napiš <code>{{ mcp_url }}</code> a klikni na <strong>Continue</strong>.</p>
+      <img src="{% static 'docs/ai/4-server-url.webp' %}" width="912" height="427" loading="lazy"
+           alt="Dialog Add custom connector s vyplněnou adresou serveru">
+    </li>
+    <li>
+      <h3>Pojmenuj konektor</h3>
+      <p>
+        Jméno může být jakékoli, třeba <strong>Brontosaurus MCP</strong>.
+        Přihlašování (OAuth, Automatic registration) Claude pozná sám,
+        nic dalšího neměň a klikni na <strong>Add</strong>.
+      </p>
+      <img src="{% static 'docs/ai/5-connector-details.webp' %}" width="911" height="450" loading="lazy"
+           alt="Dialog s jménem konektoru, metodou přihlášení OAuth a tlačítkem Add">
+    </li>
+    <li>
+      <h3>Povol přístup v BISu</h3>
+      <p>
+        Otevře se BIS. Pokud nejsi přihlášený, přihlas se, a pak klikni na
+        <strong>Authorize</strong>. Claude se tím připojí pod tvým účtem.
+      </p>
+      <img src="{% static 'docs/ai/6-authorize.webp' %}" width="573" height="248" loading="lazy"
+           alt="Stránka BISu Authorize Claude? s tlačítkem Authorize">
+    </li>
+    <li>
+      <h3>Zapni BIS v konverzaci</h3>
+      <p>
+        V novém chatu klikni na <strong>+</strong>, pak <strong>Plugins</strong>
+        → <strong>Connectors</strong> a zapni <strong>Brontosaurus MCP</strong>.
+      </p>
+      <img src="{% static 'docs/ai/7-enable.webp' %}" width="1057" height="576" loading="lazy"
+           alt="Menu + v chatu s rozbalenými konektory a zapnutým Brontosaurus MCP">
+    </li>
+    <li>
+      <h3>Zeptej se a povol nástroje</h3>
+      <p>
+        Když Claude poprvé sáhne do BISu, zeptá se, jestli smí. <strong>Allow
+        once</strong> povolí jedno použití, <strong>Always allow</strong>
+        všechna další použití téhož nástroje.
+      </p>
+      <img src="{% static 'docs/ai/8-approve.webp' %}" width="726" height="581" loading="lazy"
+           alt="Dotaz Claude wants to use Get server instructions from Brontosaurus MCP s tlačítky Deny, Always allow a Allow once">
+    </li>
+    <li>
+      <h3>Nastav, co smí bez ptaní</h3>
+      <p>
+        Na stránce <strong>Plugins</strong> otevři Brontosaurus MCP, záložku
+        <strong>Permissions</strong>. U každého nástroje zvolíš, jestli ho
+        Claude smí použít vždy, jen po tvém potvrzení, nebo nikdy. Nástroje,
+        které zapisují, je rozumné nechat na potvrzení.
+      </p>
+      <img src="{% static 'docs/ai/9-permissions.webp' %}" width="952" height="423" loading="lazy"
+           alt="Záložka Permissions s nástroji kuchařky a volbami povolit, ptát se, zakázat">
+    </li>
+    <li>
+      <h3>Hotovo</h3>
+      <p>Ptej se česky, jako by ses ptal člověka, který zná BIS.</p>
+      <img src="{% static 'docs/ai/10-example.webp' %}" width="1000" height="551" loading="lazy"
+           alt="Ukázka konverzace: Claude odpovídá na otázky o budkách, sborníku her a kuchařce">
+    </li>
+  </ol>
+{% endblock %}

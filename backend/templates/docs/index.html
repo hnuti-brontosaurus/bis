@@ -1,0 +1,51 @@
+{% extends "docs/base.html" %}
+
+{% block title %}Dokumentace BISu{% endblock %}
+
+{% block style %}
+    .pages {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+      margin: 24px 0;
+    }
+
+    .page {
+      display: block;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .page:hover { border-color: var(--internal); text-decoration: none; }
+    .page h2 { margin: 0 0 6px; font-size: 17px; color: var(--internal); }
+    .page p { margin: 0; font-size: 14px; }
+{% endblock %}
+
+{% block back %}{% endblock %}
+
+{% block content %}
+  <h1>Dokumentace BISu</h1>
+  <p>
+    Návody a přehledy k Brontosauřímu informačnímu systému.
+  </p>
+
+  <div class="pages">
+    <a class="page" href="{% url 'docs_ai' %}">
+      <h2>BIS v AI</h2>
+      <p>
+        Jak připojit BIS ke Claudovi, aby se mohl ptát na sborník her,
+        kuchařku a budky a zapisovat do nich.
+      </p>
+    </a>
+    <a class="page" href="{% url 'data_sensitivity' %}">
+      <h2>Citlivost dat</h2>
+      <p>
+        Každý údaj, který BIS ukládá, a jestli je veřejný, interní, osobní
+        nebo tajný.
+      </p>
+    </a>
+  </div>
+{% endblock %}

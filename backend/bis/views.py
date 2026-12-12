@@ -55,3 +55,11 @@ def data_sensitivity(request):
         "docs/data_sensitivity.html",
         {"levels": levels, "models": overview()},
     )
+
+
+def docs_index(request):
+    return render(request, "docs/index.html")
+
+
+def docs_ai(request):
+    return render(request, "docs/ai.html", {"mcp_url": f"{settings.FULL_HOSTNAME}/mcp"})

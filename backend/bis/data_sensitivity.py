@@ -1,4 +1,4 @@
-"""How sensitive each field of BIS data is, rendered publicly at /docs/.
+"""How sensitive each field of BIS data is, rendered publicly at /docs/sensitivity/.
 
 Only business data is listed: framework and login tables, technical models and
 the `_`-prefixed helper columns (search indexes, import ids, caches) are left
@@ -691,7 +691,7 @@ def level_of(model, name):
 
 
 def overview():
-    """Rows for the /docs/ page, one per model."""
+    """Rows for the /docs/sensitivity/ page, one per model."""
     models = documented_models()
     return [
         {

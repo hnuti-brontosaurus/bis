@@ -450,8 +450,14 @@ no DPA) has only `is_bot`, the chatbot (business ChatGPT with a DPA) both.
   needs. Every tool has `validate_only`. Games and recipes are created
   private; the docstrings tell the model to publish only when asked.
 
-### Data sensitivity docs
-`/docs/` is a public page listing the business data of BIS field by field as
+### Public docs
+`/docs/` is a public landing page linking the docs pages: Django templates in
+`backend/templates/docs/` (one `base.html`), views in `bis/views.py`, images
+in `bis/static/docs/<page>/`. A new page needs a card on `index.html`.
+`/docs/ai/` walks through connecting the MCP server to claude.ai, with
+screenshots of the claude.ai UI that age as it changes.
+
+`/docs/sensitivity/` lists the business data of BIS field by field as
 public / internal / personal / secret, with filters. Framework, login and token
 tables, technical models, `_`-prefixed helper columns, the cookbook and the
 game book are left out (`UNDOCUMENTED_*`).

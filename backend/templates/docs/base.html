@@ -58,11 +58,14 @@
 
     a { color: var(--internal); text-decoration: none; }
     a:hover { text-decoration: underline; }
+
+    .back { display: inline-block; margin-bottom: 16px; font-size: 14px; }
     {% block style %}{% endblock %}
   </style>
 </head>
 <body>
 <main>
+  {% block back %}<a class="back" href="{% url 'docs' %}">← Dokumentace BISu</a>{% endblock %}
   {% block content %}{% endblock %}
 </main>
 {% block scripts %}{% endblock %}
