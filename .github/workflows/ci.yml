@@ -310,11 +310,17 @@ jobs:
       # The only layer this adds over the cached backend image is `COPY . .`
       # with the static files in place, so it reuses the apt/uv layers and
       # takes a few seconds. It writes the backend cache scope for everyone.
+      - name: Describe the build
+        id: build_info
+        run: echo "build=$(TZ=Europe/Prague date +'%-d. %-m. %Y %H:%M')" >> "$GITHUB_OUTPUT"
+
       - name: Build and push final image
         uses: docker/build-push-action@v6
         with:
           context: ./backend
-          build-args: APP_PORT=8000
+          build-args: |
+            APP_PORT=8000
+            BUILD=${{ steps.build_info.outputs.build }}
           push: true
           tags: ${{ env.IMAGE_NAME }}:${{ github.sha }}
           cache-from: type=gha,scope=backend

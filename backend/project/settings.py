@@ -15,6 +15,7 @@ assert ENVIRONMENT in ("local", "testing", "dev", "prod"), (
 )
 
 TESTING = ENVIRONMENT == "testing"
+BUILD = environ.get("BUILD", "")
 DEBUG = ENVIRONMENT in (
     "local",
     "testing",

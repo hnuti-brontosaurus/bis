@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import admin
 from django.utils.safestring import mark_safe
 from translation.translate import _
@@ -9,7 +10,9 @@ class MyAdminSite(admin.AdminSite):
         f'<img src="/backend_static/logo/br_white_right.png" '
         f'style="height: 60px; margin: -5px 0px -5px -35px">{_("admin.header")}</img>'
     )
-    index_title = _("admin.subheader")
+    index_title = _("admin.subheader") + (
+        f" – ver. {settings.BUILD}" if settings.BUILD else ""
+    )
     empty_value_display = "Nevyplněno"
 
     def get_app_list(self, request, app_label=None):
