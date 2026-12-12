@@ -10,10 +10,13 @@ class MyAdminSite(admin.AdminSite):
         f'<img src="/backend_static/logo/br_white_right.png" '
         f'style="height: 60px; margin: -5px 0px -5px -35px">{_("admin.header")}</img>'
     )
-    index_title = _("admin.subheader") + (
-        f" – ver. {settings.BUILD}" if settings.BUILD else ""
-    )
+    index_title = _("admin.subheader")
     empty_value_display = "Nevyplněno"
+
+    def index(self, request, extra_context=None):
+        return super().index(
+            request, {"build": settings.BUILD, **(extra_context or {})}
+        )
 
     def get_app_list(self, request, app_label=None):
         apps = super().get_app_list(request, app_label)

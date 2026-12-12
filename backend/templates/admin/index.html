@@ -1,6 +1,11 @@
 {% extends "admin/index.html" %}
 {% load bis_tags %}
 
+{% block content_title %}
+<h1>{{ title }}</h1>
+{% if build %}<p class="small quiet">ver. {{ build }}</p>{% endif %}
+{% endblock %}
+
 {% block sidebar %}
 <div id="content-related">
     <div class="module">
