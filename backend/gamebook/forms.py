@@ -86,7 +86,9 @@ class FilterForm(Form):
     )
     contributor = forms.ModelChoiceField(
         label=_("models.Game.fields.contributor"),
-        queryset=User.objects.exclude(games=None),
+        # exclude(games=None) is an anti-join that Postgres estimates at one
+        # row and may run as a nested loop over every pair of users
+        queryset=User.objects.filter(id__in=Game.objects.values("contributor")),
         required=False,
     )
     administration_unit = forms.ModelChoiceField(
