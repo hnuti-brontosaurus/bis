@@ -1,4 +1,5 @@
 import logging
+from urllib.parse import urlencode
 
 from api.auth.serializers import (
     LoginRequestSerializer,
@@ -14,6 +15,7 @@ from django.contrib.auth import login as django_login
 from django.contrib.auth import logout as django_logout
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.shortcuts import redirect
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from login_code.models import LoginCode
 from rest_framework.decorators import api_view, permission_classes
@@ -128,3 +130,10 @@ def reset_password(request, data):
 def logout(request):
     django_logout(request)
     return Response(status=HTTP_204_NO_CONTENT)
+
+
+def sign_in(request):
+    # The React app's /login bounces back while a stale token sits in its
+    # localStorage, so sign out first; /logout alone never shows the login form
+    login_url = f"/login?{urlencode({'next': request.GET.get('next', '/')})}"
+    return redirect(f"/logout?{urlencode({'next': login_url})}")

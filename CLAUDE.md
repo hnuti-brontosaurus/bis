@@ -236,8 +236,14 @@ authenticated routes: `/logout?next=<path>` navigates client-side too, signed
 out, and under `AuthenticatedOutlet` would end on `/login`. The last one is
 what makes `/login?next=<path>` work: after sign-in the router navigates
 client-side, and `ServerRedirect` turns that into a full page load. `/o/*` is
-listed so the MCP OAuth flow (`/o/authorize/?…` → `LOGIN_URL` `/logout?next=…`)
-survives the login; `next` carries the query string for that reason.
+listed so the MCP OAuth flow survives the login; `next` carries the query
+string for that reason.
+
+Django's `LOGIN_URL` is `/api/auth/sign_in/`, which redirects to
+`/logout?next=/login?next=<path>`. Both hops are needed: `/logout` alone
+navigates straight back to the server path, which redirects to `LOGIN_URL`
+again, forever; `/login` alone bounces back as signed in while a stale token
+sits in `persist:auth`.
 
 ### Transactional emails (Ecomail)
 All emails are sent through Ecomail templates referenced by hardcoded

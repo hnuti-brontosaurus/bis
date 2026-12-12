@@ -388,7 +388,7 @@ BOOTSTRAP5 = {
         "default": "gamebook.filters.GamebookFieldRenderer",
     },
 }
-LOGIN_URL = "/logout"
+LOGIN_URL = "/api/auth/sign_in/"
 
 # Read back through the MCP `logs` tool, see bis/logs.py
 LOG_DIR = join(BASE_DIR, "logs", "backend")
