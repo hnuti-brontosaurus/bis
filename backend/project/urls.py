@@ -1,3 +1,4 @@
+from bis.mcp import MCPView
 from bis.views import (
     MCPClientRegistrationView,
     OAuthAuthorizationServerMetadataView,
@@ -8,7 +9,6 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 from django.views.generic import RedirectView
-from mcp_server.views import MCPServerStreamableHttpView
 from oauth2_provider.contrib.rest_framework import OAuth2Authentication
 from rest_framework.permissions import IsAuthenticated
 
@@ -42,7 +42,7 @@ urlpatterns = [
     # MCP Server endpoint (superusers only)
     path(
         "mcp",
-        MCPServerStreamableHttpView.as_view(
+        MCPView.as_view(
             permission_classes=[IsAuthenticated],
             authentication_classes=[OAuth2Authentication],
         ),

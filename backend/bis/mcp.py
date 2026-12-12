@@ -13,10 +13,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 from bis import logs as log_files
 from bis.background import closes_db_connection
+from bis.mcp_access import reads_logs_over_mcp
+from bis.mcp_instructions import instructions_for
 from bis.models import User
 from django.conf import settings
 from django.utils.text import get_valid_filename
 from mcp_server import MCPToolset
+from mcp_server.djangomcp import django_request_ctx, global_mcp_server
+from mcp_server.views import MCPServerStreamableHttpView
 from other.models import SavedFile
 
 logger = logging.getLogger("mcp")
@@ -89,6 +93,11 @@ class BISTools(MCPToolset):
             logger.exception("Failed MCP query")
             return f"Error: {type(e).__name__}: {e}"
 
+    def get_server_instructions(self) -> str:
+        """The server instructions for your account: what you can and cannot
+        do, and the query roots. Call it again after your roles change."""
+        return instructions_for(self.request.user)
+
     def schema(self, roots: list[str]) -> str:
         """The GraphQL schema (SDL) of the given query roots.
 
@@ -158,9 +167,8 @@ class BISTools(MCPToolset):
         Returns:
             A list of records, or of groups with their `count`.
         """
-        user = self.request.user
-        if not (user.is_superuser or user.is_bot):
-            return "Error: logs are available to superusers only."
+        if not reads_logs_over_mcp(self.request.user):
+            return "Error: logs are available to superusers and bots only."
 
         parameters = {
             "since": since,
@@ -268,26 +276,25 @@ class BISTools(MCPToolset):
         return result.data
 
 
-# The instructions carry only the index of roots; the `schema` tool prints a
-# root's types, so a client loads only those.
-from bis.mcp_roots import root_index, root_names, root_type  # noqa: E402
-from bis.mcp_schema import CORE_DATASETS, TYPE_MODELS  # noqa: E402
-from bis.mcp_schema import schema as _schema  # noqa: E402
-from mcp_server.djangomcp import global_mcp_server  # noqa: E402
+class MCPView(MCPServerStreamableHttpView):
+    """Writes the instructions for the connecting account here, synchronously:
+    the library builds the initialize answer inside its event loop, where the
+    ORM may not run."""
+
+    def post(self, request, *args, **kwargs):
+        if request.data.get("method") == "initialize":
+            request.mcp_instructions = instructions_for(request.user)
+        return super().post(request, *args, **kwargs)
 
 
-def _is_core_root(name):
-    return TYPE_MODELS.get(root_type(_schema, name).name) in CORE_DATASETS.values()
+_server = global_mcp_server._mcp_server
+_initialization_options = _server.create_initialization_options
 
 
-_core_roots = [name for name in root_names(_schema) if _is_core_root(name)]
-_open_roots = [name for name in root_names(_schema) if not _is_core_root(name)]
+def _personal_initialization_options(*args, **kwargs):
+    options = _initialization_options(*args, **kwargs)
+    instructions = getattr(django_request_ctx.get(), "mcp_instructions", None)
+    return options.model_copy(update={"instructions": instructions})
 
-global_mcp_server.append_instructions(
-    "QUERY ROOTS (call `schema` with the ones you need before querying).\n"
-    "Game book, cookbook and nest boxes, for every account by the app's own "
-    "rules:\n"
-    + root_index(_schema, _open_roots)
-    + "\n\nCore BIS data, for the bot accounts only:\n"
-    + root_index(_schema, _core_roots)
-)
+
+_server.create_initialization_options = _personal_initialization_options

@@ -70,6 +70,7 @@ def every_relation(settings, tmp_path, public_game, comments):
     public_game.thumbs_up.add(public_game.contributor)
 
 
+@pytest.mark.usefixtures("core_data_for_everyone")
 def test_games_resolve_every_field(schema, run, every_relation, movement):
     chatbot = make_bot("chatbot@example.com", sees_personal_data=True)
     game_type = get_named_type(schema._schema.query_type.fields["games"].type)

@@ -9,6 +9,8 @@ from django.test import RequestFactory
 from event.models import EventRecord, EventRegistration
 from questionnaire.models import Answer, EventApplication, Question, Questionnaire
 
+pytestmark = pytest.mark.usefixtures("core_data_for_everyone")
+
 BOT = "brontosaurus.bot@gmail.com"
 CHATBOT = "brontosaurus.chatbot@lomic.cz"
 

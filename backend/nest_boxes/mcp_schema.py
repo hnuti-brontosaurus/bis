@@ -13,6 +13,8 @@ rows, and filters and aggregates cannot walk through them. Batch tokens grant
 access to the boxes and are left out.
 """
 
+from typing import Annotated
+
 import strawberry
 import strawberry_django
 from api.nest_boxes.views.public import _regions as public_regions
@@ -60,6 +62,13 @@ def _checks(request, queryset):
 def _batches(request, queryset):
     return queryset.filter(area__in=manageable_areas(request.user))
 
+
+TypeIds = Annotated[
+    list[int] | None,
+    strawberry.argument(
+        description="Only boxes of these types (nestBoxes { type { id } })."
+    ),
+]
 
 DATASETS = {
     "nest_box_areas": Area,
@@ -246,22 +255,29 @@ class BatchType:
 @strawberry.type
 class Query:
     @strawberry.field(
-        description="Public nest box statistics of one season (July to June, named by its first year; default the current one once anything is checked in it): per area and in total, counts of boxes, cleaned, inspected, occupied, the previous season's and this season's states. typeIds narrows to box types."
+        description="Public nest box figures of one season (July–June, named by its first year), per area and in total: boxes, cleaned, inspected, occupied, the previous season's figures and this season's states."
     )
     def nest_box_statistics(
-        self, season: int | None = None, type_ids: list[int] | None = None
+        self,
+        season: Annotated[
+            int | None,
+            strawberry.argument(
+                description="Defaults to the current season once anything is checked in it, else the one before."
+            ),
+        ] = None,
+        type_ids: TypeIds = None,
     ) -> JSON:
         season = default_season() if season is None else season
         return _serialize_areas(season_statistics(season, type_ids or ()))
 
     @strawberry.field(
-        description="Public nest box statistics of every season, per area: boxes, cleaned, inspected, occupied and bird_occupied, aligned with `seasons`, newest first. typeIds narrows to box types."
+        description="Public nest box figures of every season, per area: boxes, cleaned, inspected, occupied and bird_occupied, aligned with `seasons`, newest first."
     )
-    def nest_box_statistics_by_season(self, type_ids: list[int] | None = None) -> JSON:
+    def nest_box_statistics_by_season(self, type_ids: TypeIds = None) -> JSON:
         return _serialize_areas(statistics_by_season(type_ids or ()))
 
     @strawberry.field(
-        description="Public count of nest boxes in use per region (kraj), the ones abroad as one more region."
+        description="Public count of nest boxes in use per region (kraj)."
     )
     def nest_box_regions(self) -> JSON:
         return public_regions()

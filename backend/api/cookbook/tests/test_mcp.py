@@ -68,6 +68,7 @@ def private_recipe(other_chef, difficulty, required_time):
 
 
 @pytest.mark.parametrize("root", ROOTS)
+@pytest.mark.usefixtures("core_data_for_everyone")
 def test_root_resolves_every_field(
     schema, run, public_recipe, allergens, ingredient, root
 ):

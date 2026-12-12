@@ -21,6 +21,8 @@ from questionnaire.models import EventApplication
 from strawberry.utils.str_converters import to_camel_case
 from xlsx_export.export import do_export_to_xlsx
 
+pytestmark = pytest.mark.usefixtures("core_data_for_everyone")
+
 
 @pytest.fixture
 def schema(db):

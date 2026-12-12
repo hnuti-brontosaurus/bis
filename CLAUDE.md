@@ -353,17 +353,16 @@ assigning `other.field` — see `User.merge_with`.
 `bis/mcp_schema.py`) to every signed-in account, plus the apps' write tools.
 The core BIS data (events, people, donors, …: `CORE_DATASETS` and every model
 outside `OPEN_APP_LABELS` / `OPEN_MODELS`) is only for the accounts
-`sees_core_data_over_mcp` admits (`bis/mcp_access.py`): in **production** bots
-and the accounts in `MCP_PRODUCTION_EMAILS`, and only without
+`sees_core_data_over_mcp` admits (`bis/mcp_access.py`), in every environment:
+bots and the accounts in `MCP_CORE_EMAILS`, and only without
 `sees_personal_data_over_mcp` — the office approved the Brontobot for public
-and internal data — until the data processing agreements are in place; dev
-admits staff and every bot. Everyone else gets the game book, cookbook and
+and internal data — until the data processing agreements are in place.
+Everyone else gets the game book, cookbook and
 nest boxes by those apps' own rules: `AccessRules` rejects any field returning
 a core type, and `_require_open` any filter or aggregate path walking into a
 core model, so a game's contributor or a nest box check's author is out of
 reach. Units and regions are public and stay open where an app's row names
 them. What an account may
-What an account may
 see depends on the data processing agreement behind its LLM, so it is set per user by two flags in
 the user admin's "Interní data" (superusers only): `is_bot` (no roles, sees
 every row, no inbox) and `sees_personal_data_over_mcp`. The Brontobot (ollama,
@@ -406,9 +405,14 @@ no DPA) has only `is_bot`, the chatbot (business ChatGPT with a DPA) both.
   keeping the file private. `nightly` deletes them after 14 days.
 - `bis/tests/test_mcp_schema.py` requires every PII-named field to be tagged
   `personal()`. Add to `ALLOWED` only after deciding the field is not PII.
-- The server instructions carry only an index of the query roots, the open
-  ones and the core ones apart; the `schema` tool prints a root's SDL on
-  demand (`bis/mcp_roots.py`). A root is a `Query` list field (it takes
+- The server instructions are written per account (`bis/mcp_instructions.py`):
+  its roles, a yes/no line per capability saying who may do it, and the index
+  of the query roots it gets rows from; the `schema` tool prints a root's SDL
+  on demand (`bis/mcp_roots.py`). Every yes/no comes from the function that
+  enforces it, never a copy of its rule. `bis.mcp.MCPView` writes them while
+  the `initialize` request is still synchronous, since the library builds its
+  answer in an event loop where the ORM may not run; `get_server_instructions`
+  returns the same text, so an agent can refresh them after a rights change. A root is a `Query` list field (it takes
   `limit`) with the fields returning its type, or any other field on its own
   (`aggregate`, the nest box statistics). A root's SDL stops at another list
   root's type, printing it without its relations. A new root needs a

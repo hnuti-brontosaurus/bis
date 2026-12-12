@@ -18,43 +18,22 @@ def test_member_denied():
 
 
 @pytest.mark.django_db
-def test_bot_allowed_without_staff():
+def test_bot_without_personal_data_admitted():
     from bis.tests.test_mcp_visibility import make_bot
 
     assert sees_core_data_over_mcp(make_bot("brontosaurus.bot@gmail.com"))
 
 
 @pytest.mark.django_db
-def test_staff_user_admitted():
-    from bis.models import RoleCategory
-
-    role = RoleCategory.objects.get_or_create(
-        slug="board_member", defaults={"name": "Board member"}
-    )[0]
-    user = make_user("staff@example.com")
-    user.roles.add(role)
-    assert sees_core_data_over_mcp(user)
-
-
-@pytest.mark.django_db
-def test_production_allows_bot_without_personal_data(settings):
-    from bis.tests.test_mcp_visibility import make_bot
-
-    settings.ENVIRONMENT = "prod"
-    assert sees_core_data_over_mcp(make_bot("brontosaurus.bot@gmail.com"))
-
-
-@pytest.mark.django_db
-def test_production_denies_bot_with_personal_data(settings):
+def test_bot_with_personal_data_denied():
     from bis.tests.test_mcp_visibility import make_bot
 
     bot = make_bot("chatbot@example.com", sees_personal_data=True)
-    settings.ENVIRONMENT = "prod"
     assert not sees_core_data_over_mcp(bot)
 
 
 @pytest.mark.django_db
-def test_production_denies_staff(settings):
+def test_staff_denied():
     from bis.models import RoleCategory
 
     role = RoleCategory.objects.get_or_create(
@@ -62,22 +41,19 @@ def test_production_denies_staff(settings):
     )[0]
     user = make_user("staff@example.com")
     user.roles.add(role)
-    settings.ENVIRONMENT = "prod"
     assert not sees_core_data_over_mcp(user)
 
 
 @pytest.mark.django_db
-def test_production_allows_listed_email(settings):
-    settings.ENVIRONMENT = "prod"
+def test_listed_email_admitted():
     assert sees_core_data_over_mcp(make_user("lamanchy@gmail.com"))
 
 
 @pytest.mark.django_db
-def test_production_denies_listed_email_with_personal_data(settings):
+def test_listed_email_with_personal_data_denied():
     user = make_user("lamanchy@gmail.com")
     user.sees_personal_data_over_mcp = True
     user.save()
-    settings.ENVIRONMENT = "prod"
     assert not sees_core_data_over_mcp(user)
 
 

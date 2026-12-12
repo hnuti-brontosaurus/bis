@@ -273,32 +273,11 @@ OAUTH2_DCR = {
 # MCP Server settings
 DJANGO_MCP_GLOBAL_SERVER_CONFIG = {
     "name": "bis-mcp",
-    "instructions": (
-        "BIS (Brontosaurus Information System) MCP server.\n\n"
-        "Use the `query` tool to execute GraphQL queries. Before the first query on a root, "
-        "call `schema` with the roots it uses to get their types. "
-        "Request only the fields you need.\n"
-        "DB joins are automatically optimized based on your query.\n\n"
-        "COUNTING: use the `aggregate` root instead of listing rows, e.g.\n"
-        '{aggregate(dataset: EVENTS, filters: {start__year: 2024}, groupBy: ["category__slug"], '
-        'sumOf: ["record__total_hours_worked"])}\n\n'
-        "FILTERING: `filters` is a JSON dict of Django ORM lookups on the root model, e.g.\n"
-        '{start__year: 2024, category__slug: "public__volunteering"}. '
-        "`ordering` takes Django order_by fields. At most 1000 rows per request; page with offset.\n\n"
-        "EXPORT: Set export=true to export matching data as XLSX (with full PII) to your email.\n"
-        "The bot accounts have no inbox to read: they must pass export_to, the email of a "
-        "person who can see all data.\n\n"
-        "Health data is never returned. Personal data (names, emails, phones, birthdays, "
-        "addresses, notes) is returned only to accounts allowed to see it; querying, filtering "
-        "or ordering by it fails for everyone else, who see people as anonymous users with a birth year "
-        "and region. Answers to questionnaire and feedback questions that ask for health or "
-        "personal data the account cannot see are null.\n"
-        "Results are limited to what the authenticated user has permission to view.\n\n"
-        "LOGS: the `logs` tool searches the application logs (superusers only). "
-        'Start with group_by: ["message"] to see what is there.'
-    ),
     "stateless": False,
 }
+
+# bis.mcp.BISTools has its own, written for the account
+DJANGO_MCP_GET_SERVER_INSTRUCTIONS_TOOL = False
 
 DJANGO_MCP_AUTHENTICATION_CLASSES = [
     "oauth2_provider.contrib.rest_framework.OAuth2Authentication",

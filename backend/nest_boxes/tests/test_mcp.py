@@ -105,6 +105,7 @@ def one_of_each(batch, superuser):
 
 
 @pytest.mark.parametrize("root", ROOTS)
+@pytest.mark.usefixtures("core_data_for_everyone")
 def test_root_resolves_every_field(schema, run, one_of_each, superuser, root):
     row_type = get_named_type(schema._schema.query_type.fields[root].type)
 
