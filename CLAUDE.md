@@ -44,6 +44,11 @@ join and can then scan a whole table per row; a scalar subquery
 (`Subquery(...values("x"))`) keeps it an index lookup. See
 `EventRecord.participant_counts`.
 
+`exclude(reverse_relation=None)` is a `NOT EXISTS` over a left join that
+Postgres estimates at one row, so it may plan a nested loop over every pair
+of rows: the game book's contributor filter went from 0.4s to a timeout once
+the table statistics changed. Write `filter(id__in=Other.objects.values("fk"))`.
+
 ### Testing
 ```bash
 make test              # Run all tests (backend + frontend + cookbook + nest boxes)
