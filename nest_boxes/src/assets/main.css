@@ -18,6 +18,16 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* The shared editor's theme, see shared/components/HtmlEditor.vue */
+:root {
+  --editor-border: var(--line-strong);
+  --editor-radius: var(--r-in);
+  --editor-toolbar: var(--surface-2);
+  --editor-shadow: var(--shadow-c);
+  --editor-min-height: 240px;
+  --editor-padding: 12px 16px;
+}
+
 #app {
   min-height: 100%;
   display: flex;

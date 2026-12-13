@@ -20,7 +20,7 @@ services:
 
   # Postgres + backend are gated behind profiles so `test_frontend` (which is
   # fully mocked via page.route) can run nginx + frontend only — no DB, no
-  # Django. They come up for `test_cookbook` (real e2e), `test_backend`, and
+  # Django. They come up for `test_extras` (real e2e), `test_backend`, and
   # the dev profile.
   postgres:
     container_name: bis-test-postgres
@@ -34,7 +34,7 @@ services:
       POSTGRES_PASSWORD: 123
     profiles:
       - backend
-      - cookbook
+      - extras
       - nest_boxes
       - dev
 
@@ -53,7 +53,7 @@ services:
       ALLOWED_HOSTS: "*"
     profiles:
       - backend
-      - cookbook
+      - extras
       - nest_boxes
       - dev
 
@@ -73,9 +73,9 @@ services:
       - frontend
       - dev
 
-  cookbook:
-    image: bis-cookbook:latest
-    container_name: bis-test-cookbook
+  extras:
+    image: bis-extras:latest
+    container_name: bis-test-extras
     restart: "no"
     ports: !override []
     command: ["sh", "docker-entrypoint.sh", "dev"]
@@ -83,7 +83,7 @@ services:
       HOST: 0.0.0.0
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
     profiles:
-      - cookbook
+      - extras
       - dev
 
   nest_boxes:
@@ -103,16 +103,16 @@ services:
   # Host-less Playwright runner using the upstream image, which ships the
   # browsers at /ms-playwright. `@playwright/test` itself comes from the app's
   # node_modules via the bind mount, so its version must stay in sync with the
-  # image tag. Brought up only via `docker compose run --rm playwright` — its
+  # image tag. Brought up only via `docker compose run --rm playwright-extras` — its
   # profile is not enabled by `up`, so it never auto-starts.
   #
   # `--ui` serves the Playwright UI over HTTP on 8100 (published with
   # `run --service-ports`), so interactive runs need no X server. The WSLg /
   # X11 mounts remain for `--headed` and `--debug`, and are a no-op on a
   # headless host.
-  playwright:
+  playwright-extras:
     image: mcr.microsoft.com/playwright:v1.63.0-noble
-    container_name: bis-test-playwright
+    container_name: bis-test-playwright-extras
     restart: "no"
     init: true
     working_dir: /e2e
@@ -121,7 +121,7 @@ services:
     ports:
       - 8100:8100
     volumes:
-      - ./cookbook:/e2e
+      - ./extras:/e2e
       - /tmp/.X11-unix:/tmp/.X11-unix
       - /mnt/wslg:/mnt/wslg
     environment:
@@ -134,13 +134,13 @@ services:
       WAYLAND_DISPLAY: ${WAYLAND_DISPLAY:-}
       XDG_RUNTIME_DIR: ${XDG_RUNTIME_DIR:-/tmp}
       PULSE_SERVER: ${PULSE_SERVER:-}
-    # No depends_on — the Makefile's `up --wait -d --profile cookbook`
+    # No depends_on — the Makefile's `up --wait -d --profile extras`
     # brings the rest of the stack up healthy before this container runs.
     # Adding depends_on here would couple build/run resolution to services
-    # in the `cookbook` profile, which compose can't resolve without that
+    # in the `extras` profile, which compose can't resolve without that
     # profile being active.
     profiles:
-      - playwright
+      - playwright-extras
 
   # Same runner, but for the frontend (mock-only stack).
   playwright-frontend:
@@ -171,7 +171,7 @@ services:
       - playwright-frontend
 
   # Same runner for the nest box app, against the real backend like the
-  # cookbook's.
+  # extras'.
   playwright-nest-boxes:
     image: mcr.microsoft.com/playwright:v1.63.0-noble
     container_name: bis-test-playwright-nest-boxes

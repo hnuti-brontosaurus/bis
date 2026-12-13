@@ -53,7 +53,6 @@ class GameAdmin(PermissionMixin, NestedModelAdmin):
         "is_original",
         AutocompleteFilterFactory("Organizační jednotka", "administration_unit"),
         "stars",
-        "is_verified",
         ("tags", MultiSelectRelatedDropdownFilter),
         list_filter_extra_title("Účastníci"),
         ("physical_category", MultiSelectRelatedDropdownFilter),
@@ -72,9 +71,7 @@ class GameAdmin(PermissionMixin, NestedModelAdmin):
     autocomplete_fields = (
         "contributor",
         "administration_unit",
-        "thumbs_up",
         "favourites",
-        "watchers",
     )
 
 

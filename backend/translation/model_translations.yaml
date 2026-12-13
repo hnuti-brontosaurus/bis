@@ -733,15 +733,10 @@ Game:
     administration_unit:
       - Základní článek (RC/klub)
       - Chceš program přiřadit pod určitý článek? Dej mu kredit!
-    thumbs_up: Dali palec nahoru
     favourites: Oblíbili si
-    watchers: Sledují
     stars:
       - Počet hvězd
       - Interní hodnocení pro editory
-    is_verified:
-      - Je program ověřen?
-      - Editor může program ověřit, záruka brontosauří kvality
     tags:
       - Tagy
       - Pokud ti nějaký tag chybí, napiš mi na sbornik@brontosaurus.cz, díky!

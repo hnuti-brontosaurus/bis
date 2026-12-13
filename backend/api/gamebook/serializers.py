@@ -4,24 +4,64 @@
   ones.
 - `Game.clean()` runs in `validate`, so its rules come back as field errors
   before anything is saved.
-- HTML fields keep only what the game book's TinyMCE toolbar produces.
-- `contributor` and `is_verified` are not writable: the contributor is the
-  user who creates the game, verification is the editors' toggle.
+- HTML fields keep only what the game book's editor produces.
+- The contributor is the user who creates the game; an editor alone names
+  another one by `contributor_email`.
+- People are shown by name only, never by email.
 """
 
+from os.path import basename
+
 from api.helpers import SanitizedHTMLField
+from bis.models import User
 from django.core.exceptions import ValidationError as DjangoValidationError
-from gamebook.forms import GAME_FORM_SECTIONS
-from gamebook.models import Game, GameFile
+from django.db import transaction
+from gamebook.models import Comment, CommentFile, Game, GameFile
+from gamebook.permissions import can_delete_comment, can_edit_game, is_editor
 from gamebook_categories.models import BaseCategory
 from rest_framework import serializers
 from rest_framework.fields import get_error_detail
 from rest_framework.relations import SlugRelatedField
 from tinymce.models import HTMLField
 
+GAME_FIELDS = [
+    "name",
+    "short_description",
+    "administration_unit",
+    "is_original",
+    "origin",
+    "is_public",
+    "tags",
+    "physical_category",
+    "physical_note",
+    "mental_category",
+    "mental_note",
+    "location_category",
+    "location_note",
+    "participant_number_category",
+    "participant_number_note",
+    "participant_age_category",
+    "participant_age_note",
+    "game_length_category",
+    "game_length_note",
+    "preparation_length_category",
+    "preparation_length_note",
+    "material_requirement_category",
+    "material_requirement_note",
+    "organizers_number_category",
+    "organizers_number_note",
+    "goal",
+    "motivation",
+    "description",
+    "material",
+    "notes",
+]
+
 
 class GamebookHTMLField(SanitizedHTMLField):
-    tags = SanitizedHTMLField.tags | {"h3"}
+    """What the shared editor's `rich` mode writes, without images."""
+
+    tags = SanitizedHTMLField.tags | {"h2", "h3", "blockquote", "hr"}
 
 
 class CategorySlugField(SlugRelatedField):
@@ -37,20 +77,55 @@ class CategorySlugField(SlugRelatedField):
         super().fail(key, **kwargs)
 
 
+class PersonSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    name = serializers.SerializerMethodField()
+
+    def get_name(self, user):
+        return user.get_name() if user.first_name or user.nickname else "Anonym"
+
+
+class FileSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    url = serializers.FileField(source="file")
+    name = serializers.SerializerMethodField()
+
+    def get_name(self, row):
+        return basename(row.file.name)
+
+
 class GameSerializer(serializers.ModelSerializer):
     serializer_field_mapping = {
         **serializers.ModelSerializer.serializer_field_mapping,
         HTMLField: GamebookHTMLField,
     }
 
+    contributor = PersonSerializer(read_only=True)
+    contributor_email = serializers.EmailField(write_only=True, required=False)
+    administration_unit_name = serializers.CharField(
+        source="administration_unit.name", read_only=True, allow_null=True
+    )
+    files = FileSerializer(many=True, read_only=True)
+    favourites_count = serializers.IntegerField(read_only=True)
+    is_favourite = serializers.BooleanField(read_only=True)
+    can_edit = serializers.SerializerMethodField()
+
     class Meta:
         model = Game
         fields = [
             "id",
             "created_at",
-            *(name for names in GAME_FORM_SECTIONS.values() for name in names),
+            "contributor",
+            "contributor_email",
+            "administration_unit_name",
+            "stars",
+            "files",
+            "favourites_count",
+            "is_favourite",
+            "can_edit",
+            *GAME_FIELDS,
         ]
-        read_only_fields = ["contributor", "is_verified"]
+        read_only_fields = ["stars"]
 
     def build_relational_field(self, field_name, relation_info):
         field_class, kwargs = super().build_relational_field(field_name, relation_info)
@@ -58,12 +133,33 @@ class GameSerializer(serializers.ModelSerializer):
             return CategorySlugField, kwargs
         return field_class, kwargs
 
+    def get_can_edit(self, game):
+        return can_edit_game(self.context["request"].user, game)
+
+    def validate_contributor_email(self, email):
+        if not is_editor(self.context["request"].user):
+            raise serializers.ValidationError(
+                "Only game book editors may name the contributor."
+            )
+        contributor = User.get(email=email)
+        if contributor is None:
+            raise serializers.ValidationError(
+                f"There is no BIS account with the email {email}."
+            )
+        return contributor
+
     def validate(self, attrs):
+        if "contributor_email" in attrs:
+            attrs["contributor"] = attrs.pop("contributor_email")
         try:
             self._unsaved(attrs).clean()
         except DjangoValidationError as error:
             raise serializers.ValidationError(get_error_detail(error))
         return attrs
+
+    def create(self, validated_data):
+        validated_data.setdefault("contributor", self.context["request"].user)
+        return super().create(validated_data)
 
     def _unsaved(self, attrs):
         """The game as it would be saved, without its many-to-many fields."""
@@ -81,8 +177,54 @@ class GameSerializer(serializers.ModelSerializer):
 
 
 class GameFileSerializer(serializers.ModelSerializer):
-    file = serializers.FileField()
+    file = serializers.FileField(write_only=True)
+    url = serializers.FileField(source="file", read_only=True)
+    name = serializers.SerializerMethodField()
 
     class Meta:
         model = GameFile
-        fields = ["id", "game", "file"]
+        fields = ["id", "game", "file", "url", "name"]
+
+    def get_name(self, row):
+        return basename(row.file.name)
+
+
+class CommentSerializer(serializers.ModelSerializer):
+    author = PersonSerializer(read_only=True)
+    files = FileSerializer(many=True, read_only=True)
+    new_files = serializers.ListField(
+        child=serializers.FileField(), write_only=True, required=False
+    )
+    can_delete = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Comment
+        fields = [
+            "id",
+            "game",
+            "author",
+            "is_public",
+            "created_at",
+            "comment",
+            "files",
+            "new_files",
+            "can_delete",
+        ]
+
+    def __init__(self, *args, games=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if games is not None:
+            self.fields["game"].queryset = games
+
+    def get_can_delete(self, comment):
+        return can_delete_comment(self.context["request"].user, comment)
+
+    @transaction.atomic
+    def create(self, validated_data):
+        files = validated_data.pop("new_files", [])
+        comment = super().create(
+            {**validated_data, "author": self.context["request"].user}
+        )
+        for file in files:
+            CommentFile.objects.create(comment=comment, file=file)
+        return comment

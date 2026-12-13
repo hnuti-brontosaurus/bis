@@ -39,10 +39,10 @@ services:
       VITE_SENTRY_DSN: https://f3a6554a5b71437682e51b0410e20c64@o4504321204027392.ingest.sentry.io/4504453023924224
       VITE_MAPY_CZ_API_KEY: chqysuJbnz1zVPuiyvVCuP_kSaCHVVVzUDPwtrDcn30
 
-  cookbook:
-    container_name: bis-cookbook
+  extras:
+    container_name: bis-extras
     init: true
-    build: ./cookbook
+    build: ./extras
     user: "${UID:-1000}:${GID:-1000}"
     restart: always
     command: ["sh", "docker-entrypoint.sh", "dev"]
@@ -50,9 +50,10 @@ services:
       - 3001:3001
     volumes:
       - ./logs:/logs
-      - ./cookbook:/app
+      - ./extras:/app
+      - ./shared:/shared
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3001/kucharka/"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3001/extras/"]
       interval: 1s
       retries: 600
     environment:
@@ -72,6 +73,7 @@ services:
     volumes:
       - ./logs:/logs
       - ./nest_boxes:/app
+      - ./shared:/shared
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3003/budky/"]
       interval: 1s

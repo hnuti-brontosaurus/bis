@@ -15,7 +15,7 @@
 ```bash
 make test          # run everything
 make e2e_frontend  # interactive Playwright UI mode for the frontend
-make e2e_cookbook  # interactive Playwright UI mode for the cookbook
+make ui_extras     # interactive Playwright UI mode for the cookbook and game book
 ```
 
 `/admin/code_login/` - login without frontend

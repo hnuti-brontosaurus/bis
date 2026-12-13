@@ -1,20 +1,19 @@
 """MCP tools that write to the game book; reads are the `games` GraphQL root.
 
-Every write is validated by `api.gamebook.serializers` and allowed by
-`gamebook.permissions`, the same rules the game book pages follow.
+Each tool calls the game book's REST viewset as the signed-in user, so
+validation and permissions cannot differ from the API's.
 """
 
 import base64
 import binascii
 
-from api.gamebook.serializers import GameFileSerializer, GameSerializer
-from bis.models import User
+from api.gamebook.views import GameFileViewSet, GameViewSet
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from gamebook.models import Game, GameFile
-from gamebook.permissions import can_edit_game, filter_visible_games, is_editor
 from mcp_server import MCPToolset
+from rest_framework.test import APIRequestFactory, force_authenticate
 
 
 class GamebookError(Exception):
@@ -59,7 +58,8 @@ class GamebookTools(MCPToolset):
         e.g. physical_note for physical_category.
 
         description, goal, motivation, material and notes are HTML limited to
-        <p>, <h3>, <br>, <strong>, <em>, <ul>, <ol>, <li> and <a href>.
+        <p>, <h2>, <h3>, <blockquote>, <hr>, <br>, <strong>, <em>, <ul>, <ol>,
+        <li> and <a href>.
 
         Args:
             game: The game's fields.
@@ -131,84 +131,99 @@ class GamebookTools(MCPToolset):
         except GamebookError as error:
             return f"Error: {error}"
 
-    def _editable_game(self, game_id):
-        user = self.request.user
-        game = filter_visible_games(user, Game.objects).filter(id=game_id).first()
-        if game is None:
-            raise GamebookError(f"there is no game {game_id}.")
-        if not can_edit_game(user, game):
-            raise GamebookError(
-                f"only the game's contributor or a game book editor may edit game {game_id}."
-            )
-        return game
-
-    def _validate(self, serializer):
-        if not serializer.is_valid():
-            lines = "\n".join(_error_lines(serializer.errors))
+    def _call(
+        self,
+        viewset,
+        method,
+        action,
+        data,
+        *,
+        missing=None,
+        validate_only=False,
+        **kwargs,
+    ):
+        factory = APIRequestFactory()
+        request = getattr(factory, method)(
+            "/mcp", data, format="multipart" if "file" in data else "json"
+        )
+        force_authenticate(request, self.request.user)
+        with transaction.atomic():
+            response = viewset.as_view({method: action})(request, **kwargs)
+            if validate_only or response.status_code >= 400:
+                transaction.set_rollback(True)
+        if response.status_code == 404:
+            raise GamebookError(missing)
+        if response.status_code == 400:
+            lines = "\n".join(_error_lines(response.data))
             raise GamebookError(f"nothing saved, fix these fields:\n{lines}")
+        if response.status_code >= 300:
+            raise GamebookError(response.data["detail"])
+        return response.data
 
-    def _save_game(self, serializer, validate_only, **extra):
-        self._validate(serializer)
+    def _game(self, data, validate_only):
         if validate_only:
             return "Valid, nothing saved."
-        with transaction.atomic():
-            game = serializer.save(**extra)
+        game = Game(id=data["id"])
         return {
             "id": game.id,
             "url": f"{settings.FULL_HOSTNAME}{game.get_absolute_url()}",
-            "is_public": game.is_public,
+            "is_public": data["is_public"],
         }
 
-    def _contributor(self, email):
-        if not is_editor(self.request.user):
-            raise GamebookError("only game book editors may name the contributor.")
-        contributor = User.get(email=email)
-        if contributor is None:
-            raise GamebookError(f"there is no BIS account with the email {email}.")
-        return contributor
+    @staticmethod
+    def _with_contributor(data, contributor_email):
+        return (
+            {**data, "contributor_email": contributor_email}
+            if contributor_email
+            else data
+        )
 
     def _create(self, data, contributor_email, validate_only):
-        contributor = (
-            self._contributor(contributor_email)
-            if contributor_email
-            else self.request.user
+        data = self._call(
+            GameViewSet,
+            "post",
+            "create",
+            self._with_contributor(data, contributor_email),
+            validate_only=validate_only,
         )
-        return self._save_game(
-            GameSerializer(data=data), validate_only, contributor=contributor
-        )
+        return self._game(data, validate_only)
 
     def _update(self, game_id, changes, contributor_email, validate_only):
-        game = self._editable_game(game_id)
-        extra = (
-            {"contributor": self._contributor(contributor_email)}
-            if contributor_email
-            else {}
+        data = self._call(
+            GameViewSet,
+            "patch",
+            "partial_update",
+            self._with_contributor(changes, contributor_email),
+            missing=f"there is no game {game_id}.",
+            validate_only=validate_only,
+            pk=game_id,
         )
-        return self._save_game(
-            GameSerializer(game, data=changes, partial=True), validate_only, **extra
-        )
+        return self._game(data, validate_only)
 
     def _add_file(self, game_id, filename, data_base64):
-        game = self._editable_game(game_id)
         try:
             content = base64.b64decode(data_base64, validate=True)
         except binascii.Error as error:
             raise GamebookError(f"data_base64 is not base64: {error}")
-        serializer = GameFileSerializer(
-            data={"game": game.id, "file": SimpleUploadedFile(filename, content)}
+        data = self._call(
+            GameFileViewSet,
+            "post",
+            "create",
+            {"game": game_id, "file": SimpleUploadedFile(filename, content)},
         )
-        self._validate(serializer)
-        game_file = serializer.save()
+        game_file = GameFile.objects.get(id=data["id"])
         return {
             "id": game_file.id,
             "url": f"{settings.FULL_HOSTNAME}{game_file.file.url}",
         }
 
     def _remove_file(self, file_id):
-        visible = filter_visible_games(self.request.user, Game.objects)
-        game_file = GameFile.objects.filter(id=file_id, game__in=visible).first()
-        if game_file is None:
-            raise GamebookError(f"there is no file {file_id}.")
-        self._editable_game(game_file.game_id)
-        game_file.delete()
+        self._call(
+            GameFileViewSet,
+            "delete",
+            "destroy",
+            {},
+            missing=f"there is no file {file_id}.",
+            pk=file_id,
+        )
         return f"Removed file {file_id}."

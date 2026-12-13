@@ -9,7 +9,7 @@ BIS (Brontosaurus Information System) is a full-stack web application for managi
 **Tech Stack:**
 - Backend: Django 4.x + Django REST Framework + PostgreSQL/PostGIS
 - Frontend: React 18 + TypeScript + Redux Toolkit (RTK-Query)
-- Cookbook: Vue 3 + Vite (separate SPA)
+- Extras (`extras/`, the cookbook at `/kucharka/`): Vue 3 + Vite, one SPA for the online content apps
 - Nest box database (`nest_boxes/`, at `/budky/`): Vue 3 + Vite + naive-ui + MapLibre, a third SPA
 - Infrastructure: Docker + Docker Compose + Nginx
 
@@ -51,33 +51,33 @@ the table statistics changed. Write `filter(id__in=Other.objects.values("fk"))`.
 
 ### Testing
 ```bash
-make test              # Run all tests (backend + frontend + cookbook + nest boxes)
+make test              # Run all tests (backend + frontend + extras + nest boxes)
 make test_backend      # Run pytest tests only
 make test_frontend     # check_frontend + e2e_frontend
-make test_cookbook     # check_cookbook + e2e_cookbook
+make test_extras       # check_extras + e2e_extras
 make check_frontend    # Frontend type-check + vitest, in-container
-make check_cookbook    # Cookbook vitest, in-container
+make check_extras      # Extras vitest, in-container
 make e2e_frontend      # Frontend Playwright — FULLY MOCKED (page.route). Containerized.
-make e2e_cookbook      # Cookbook Playwright — REAL e2e against backend + postgres. Containerized.
+make e2e_extras        # Extras Playwright — REAL e2e against backend + postgres. Containerized.
 make ui_frontend       # Interactive frontend Playwright UI mode → http://localhost:8101
-make ui_cookbook       # Interactive cookbook Playwright UI mode → http://localhost:8100
+make ui_extras         # Interactive extras Playwright UI mode → http://localhost:8100
 make test_nest_boxes   # check_nest_boxes + e2e_nest_boxes
 make check_nest_boxes  # Nest box vitest, in-container
-make e2e_nest_boxes    # Nest box Playwright — REAL e2e against backend + postgres, like the cookbook
+make e2e_nest_boxes    # Nest box Playwright — REAL e2e against backend + postgres, like the extras
 make ui_nest_boxes     # Interactive nest box Playwright UI mode → http://localhost:8102
 ```
 
 The `check_*` / `e2e_*` split exists so CI can run them as separate parallel
 jobs; locally `make test_frontend` still runs both.
 
-`e2e_frontend` / `e2e_cookbook` accept `spec=<path>`, `grep=<title>` and
+`e2e_frontend` / `e2e_extras` accept `spec=<path>`, `grep=<title>` and
 `workers=<n>` (e.g. `make e2e_frontend spec=e2e/login.spec.ts workers=1`).
 
 Test stack profiles (`docker-compose.test.yaml`):
 - `frontend` profile → nginx + frontend (no backend/DB) — used by `check_frontend` / `e2e_frontend` / `ui_frontend`.
-- `cookbook` profile → nginx + cookbook + backend + postgres — used by `check_cookbook` / `e2e_cookbook` / `ui_cookbook`.
+- `extras` profile → nginx + extras + backend + postgres — used by `check_extras` / `e2e_extras` / `ui_extras`.
 - `backend` profile → backend + postgres (+ nginx) — used by `test_backend`.
-- `playwright` profile → cookbook Playwright runner (`mcr.microsoft.com/playwright`). Started on demand via `docker compose run --rm playwright`, never by `up`.
+- `playwright-extras` profile → extras Playwright runner (`mcr.microsoft.com/playwright`). Started on demand via `docker compose run --rm playwright-extras`, never by `up`.
 - `playwright-frontend` profile → frontend Playwright runner. Same image, mounts `frontend/` instead.
 - `nest_boxes` profile → nginx + nest_boxes + backend + postgres — used by `e2e_nest_boxes` / `ui_nest_boxes`.
 - `playwright-nest-boxes` profile → nest box Playwright runner, mounts `nest_boxes/`, UI on 8102.
@@ -85,7 +85,7 @@ Test stack profiles (`docker-compose.test.yaml`):
 Both runners are fully containerized — no host Node toolchain is needed. The
 image ships the browsers at `/ms-playwright`; `@playwright/test` itself comes
 from the app's `node_modules` via the bind mount, so **the version pinned in
-`frontend/package.json` and `cookbook/package.json` must match the image tag in
+`frontend/package.json` and `extras/package.json` must match the image tag in
 `docker-compose.test.yaml`**. The runners join the test docker network, so
 `baseURL` is `http://nginx`. Playwright 1.63 requires Node ≥ 20, which is why
 the frontend image is on Node 22.
@@ -108,13 +108,13 @@ the 10s stop timeout and then SIGKILLs.
 Every compose bind-mount source must exist in the checkout, owned by the host
 user. Docker creates a missing one itself, as **root**, and the containers run
 as `${UID}:${GID}` — so the mount silently becomes unwritable. That is why
-`backend/media`, `backend/frontend_static`, `backend/cookbook_static` and
+`backend/media`, `backend/frontend_static`, `backend/extras_static` and
 `backend/nest_boxes_static` each
 carry a force-added `.gitkeep` despite being gitignored.
 
 ### CI (`.github/workflows/ci.yml`)
-`pre-commit`, `test-backend`, `check-frontend`, `check-cookbook`,
-`check-nest-boxes`, `e2e-frontend`, `e2e-cookbook`, `e2e-nest-boxes` and
+`pre-commit`, `test-backend`, `check-frontend`, `check-extras`,
+`check-nest-boxes`, `e2e-frontend`, `e2e-extras`, `e2e-nest-boxes` and
 `build` all run in parallel; the deploy jobs need all nine. Only `build` writes the buildx (`cache-to: type=gha`) and
 node_modules caches — the rest restore only, so parallel jobs cannot race on a
 cache scope.
@@ -134,7 +134,7 @@ by CPU, so there is little to win by giving it more cores.
 
 Frontend type-check + unit tests also run in-container — `make check_frontend` invokes `docker compose run --rm frontend sh docker-entrypoint.sh check` (see `frontend/docker-entrypoint.sh` for the `check` mode), so no host yarn install is needed at all. `test:types` covers `e2e/` too via `frontend/e2e/tsconfig.json`; Playwright itself does not type-check.
 
-Cookbook unit tests use vitest + jsdom and run inside the cookbook container — `make check_cookbook` invokes `docker compose run --rm cookbook sh docker-entrypoint.sh check`. Specs live next to the source as `src/**/__tests__/*.test.js` and shouldn't depend on the dev backend (mock @/data modules).
+Extras unit tests use vitest + jsdom and run inside the extras container — `make check_extras` invokes `docker compose run --rm extras sh docker-entrypoint.sh check`. Specs live next to the source as `src/**/__tests__/*.test.js` and shouldn't depend on the dev backend (mock the data modules).
 
 Frontend specs are fully mocked and start signed in: `frontend/e2e/support/test.ts`
 seeds the `persist:auth` localStorage entry through Playwright's `storageState`
@@ -144,9 +144,9 @@ flow. `support/api.ts` wraps `page.route` with a Cypress-like matcher plus a
 newest-first, so a stub registered in a test overrides one from `beforeEach`,
 the same precedence `cy.intercept` had.
 
-Cookbook seeding is exposed as a TEST-only Django endpoint at `POST /api/cookbook/testing/seed/` (`api/cookbook/views/testing.py`) — gated by `settings.TESTING` so it 404s in production. `cookbook/e2e/global-setup.js` POSTs to it once per run, which keeps the runner container minimal (no docker CLI, no socket mount).
+Cookbook seeding is exposed as a TEST-only Django endpoint at `POST /api/cookbook/testing/seed/` (`api/cookbook/views/testing.py`) — gated by `settings.TESTING` so it 404s in production. `extras/e2e/global-setup.js` POSTs to it once per run, which keeps the runner container minimal (no docker CLI, no socket mount).
 
-Cookbook tests run against real backend state. The `testing_db cookbook` seed provides the chef, the ingredients and one canonical recipe; beyond that, the `recipe` fixture in `cookbook/e2e/support/test.js` creates a throwaway recipe per test and deletes it afterwards, so specs can mutate freely and run in parallel. The chef logs in over the API once per worker. The test DB volume is wiped on teardown.
+Cookbook tests run against real backend state. The `testing_db extras` seed provides the chef, the ingredients, one canonical recipe and the game book categories; beyond that, the `recipe` fixture in `extras/e2e/support/test.js` creates a throwaway recipe per test and deletes it afterwards, so specs can mutate freely and run in parallel. The chef logs in over the API once per worker. The test DB volume is wiped on teardown.
 
 Backend pytest specs live in `<app>/tests/test_*.py`. Building a usable BIS
 object graph in a fixture has three non-obvious requirements — see
@@ -168,7 +168,7 @@ docker exec -it bis-backend python manage.py <command>  # Run Django management 
 docker exec -it bis-backend python manage.py migrate    # Apply migrations
 docker exec -it bis-backend python manage.py reset      # Import old database
 docker exec -it bis-backend python manage.py testing_db dev      # Full demo seed for dev.bis.brontosaurus.cz (flush + ~80 entities)
-docker exec -it bis-backend python manage.py testing_db cookbook # Minimal idempotent seed for cookbook tests (categories + chef)
+docker exec -it bis-backend python manage.py testing_db extras   # Minimal idempotent seed for the extras e2e tests (categories + chef)
 ```
 
 A `RunPython` that deletes or updates rows goes in its own migration, never
@@ -219,7 +219,8 @@ backend/              # Django application
 └── project/          # Django settings & URL config
 
 frontend/             # React SPA
-cookbook/             # Vue 3 SPA (separate from main frontend)
+extras/               # Vue 3 SPA of the cookbook and the game book (src/apps/<app>, src/common)
+shared/               # Vue code shared by extras and nest_boxes (@shared)
 ```
 
 ### API Connection Pattern
@@ -229,9 +230,9 @@ cookbook/             # Vue 3 SPA (separate from main frontend)
 - Run `yarn generate-api` when API changes
 
 ### URL layout
-User-facing paths are Czech: the cookbook SPA lives at `/kucharka/` (vite
-`base`), the game book at `/sbornik/`. Code, url names, the `/api/cookbook/`
-API and the static directories keep their English names.
+User-facing paths are Czech: the cookbook lives at `/kucharka/`, the game
+book at `/sbornik/`. Code, url names, the `/api/cookbook/` API and the static
+directories keep their English names.
 
 A path served by Django rather than the React app has to be listed in three
 places: `nginx/dev.conf` (and `test.conf` if tests need it), the ingress in
@@ -249,6 +250,47 @@ Django's `LOGIN_URL` is `/api/auth/sign_in/`, which redirects to
 navigates straight back to the server path, which redirects to `LOGIN_URL`
 again, forever; `/login` alone bounces back as signed in while a stale token
 sits in `persist:auth`.
+
+### Extras SPA
+`extras/` is the one Vue SPA of the online content apps: the cookbook, the game
+book, and later the mozek. The nest boxes stay a SPA of their own for their
+service worker, offline start and install manifest. Each app lives in
+`src/apps/<app>/` with its routes (`routes.js`, a parent route that carries the
+app's layout) and its own views, components and data; `src/common/` holds what
+the apps share: the API client factory (`createApi(baseURL)`), sign-in
+(`common/data/auth.js`, the cookbook API's token login, which registration
+needs), translations, the theme and page parts. `common/components/GenericForm.vue`
+renders a list of input descriptions; an input type only one app has (the
+recipe's ingredient, step and tip lists, `RecipeSection`) is a named slot of
+the same name. Model field translations are a label or `[label, hint]`, the
+hint read as `_.<Model>.<field>_hint`.
+
+The build is served under `/extras/` (vite `base`) while the router serves the
+app paths (`/kucharka/…`) from the root, so nginx sends every app path to the
+one `index.html`: `nginx/{dev,test}.conf` rewrite it to `/extras/index.html`,
+production (`deployments/base/configs/nginx.conf`) serves it from
+`/app/extras_static`. A new app path needs those three places and the router.
+
+Like the nest boxes it runs on npm and `node:26-alpine` (the image no longer
+ships yarn, and yarn 1 only gets maintenance fixes), and the two keep the same
+versions of Vue, Vite, vitest, naive-ui and Tiptap, which `shared/` relies on.
+
+### Shared Vue code
+`shared/` at the repo root holds what both SPAs use, imported as `@shared/…`:
+so far the rich-text editor (`shared/components/HtmlEditor.vue`). The
+containers mount it at `/shared`, and `shared/vite.js` gives each Vite config
+the alias, `server.fs.allow` and a `resolve.dedupe` of every package a shared
+file imports. That dedupe is what makes it work: a bare import in a file
+outside the app would look for `node_modules` next to the file and find none,
+so each app has to install every package in that list. A shared file holds its
+Czech text inline, since the nest boxes have no translations, and takes its
+colours from variables each app maps from its theme (`--editor-*` in each
+app's `main.css`). Pre-commit lints it with the nest box ESLint config.
+`sharedConfig` also carries the Vue plugin options (`vueOptions`) that make
+`emoji-picker` a web component. Its data is bound as `:data-source`, not
+`:data-source.prop`: `.prop` sets the literal property `data-source`, and the
+picker then fetches its data from a CDN, which fails only where the browser
+has no internet, as in the e2e runner.
 
 ### Transactional emails (Ecomail)
 All emails are sent through Ecomail templates referenced by hardcoded
@@ -443,11 +485,9 @@ no DPA) has only `is_bot`, the chatbot (business ChatGPT with a DPA) both.
   another area) is a resolver over the visible rows, never a plain field: a
   plain field shows hidden rows nested and enters `EXPOSED_FIELDS`, which makes
   a filter through it an oracle. Batch tokens are never in the schema.
-- Writes are validated by the REST serializers, never a parallel copy: the
-  cookbook and nest box tools call their REST viewsets as the MCP user
-  (`APIRequestFactory` + `force_authenticate`), the game book tools use
-  `api.gamebook.serializers.GameSerializer`, the one its future REST API
-  needs. Every tool has `validate_only`. Games and recipes are created
+- Writes are validated by the REST API, never a parallel copy: the tools call
+  their app's REST viewsets as the MCP user (`APIRequestFactory` +
+  `force_authenticate`). Every tool has `validate_only`. Games and recipes are created
   private; the docstrings tell the model to publish only when asked.
 
 ### Public docs
@@ -575,15 +615,15 @@ the servings or an ingredient's unit leaves the typed numbers alone.
 ### Cookbook rich text
 
 Every free-text cookbook field is an `HTMLField`, edited in the SPA by
-`contrib/components/HtmlEditor.vue` (GenericForm `type: "html"`) and shown by
-`components/app/HtmlText.vue` through `v-html`. That is safe only because the
-API sanitizes on write: `SanitizesHTML` in `api/cookbook/serializers.py` maps
+`shared/components/HtmlEditor.vue` (GenericForm `type: "html"`) and shown by
+`common/components/HtmlText.vue` through `v-html`. That is safe only because the
+API sanitizes on write: `SanitizesHTML` in `api/helpers.py` maps
 `HTMLField` to an nh3-cleaned field that keeps just what the editor's toolbar
 can produce and drops empty paragraphs and repeated `<br>`s. A new HTML field
 on a serializer without the mixin would be stored unsanitized. The editor's
 Tiptap extensions and the nh3 allowlist have to change together.
 
-The cookbook uses Tiptap rather than the TinyMCE the admin and game book use:
+The SPAs use Tiptap rather than the TinyMCE the admin uses:
 it is headless, so the toolbar is naive-ui buttons that follow the cookbook
 theme, dark mode included. TinyMCE needs one skin per theme and cannot switch
 skins on a live editor, and `@tinymce/tinymce-vue`'s `v-model` resets the
@@ -592,7 +632,7 @@ cursor while a format caret is open.
 The editor's emoji button inserts plain unicode from `emoji-picker-element`,
 with the English emojibase data bundled (there is no Czech data, so search
 matches English names). Emoji are drawn in Noto Color Emoji everywhere: it
-follows the body and display fonts in `theme.js`. `assets/noto-color-emoji.css`
+follows the body and display fonts in `theme.js`. `common/assets/noto-color-emoji.css`
 declares it from fontsource's `.woff` files, not its stylesheet: the `.woff2`
 files keep only the SVG colour table, which Chrome draws as blanks, while the
 `.woff` files also keep COLRv1.
@@ -609,8 +649,8 @@ creates a row on first lookup instead of seeding it, so articles survive
 `content` is the only HTML field that allows headings (`h2`, `h3` — the `<h1>`
 is the page title), quotes, horizontal rules and images: `ArticleHTMLField`
 on the backend, `HtmlEditor`'s `rich` and `uploadImage` props on the frontend.
-A new article needs a slug, a migration, a path in `router.js` and a menu
-entry.
+A new article needs a slug, a migration, a path in `apps/cookbook/routes.js`
+and a menu entry.
 
 An inserted image is POSTed to `article_images` right away and the editor
 puts its `src` (the `large` thumbnail, a relative `/media/` path) into the
@@ -624,11 +664,11 @@ small right, medium, full); the sanitizer allows only those classes, and below
 
 ### Cookbook theme
 
-`cookbook/src/composables/theme.js` is the single source of the palette (light
+`extras/src/common/composables/theme.js` is the single source of the palette (light
 and dark). It feeds two consumers: the naive-ui `themeOverrides`, and CSS
 variables (`--background`, `--surface`, `--line`, `--primary-text`, `--accent`,
 … plus `--font-display` / `--font-body`) that a `watchEffect` writes onto
-`<html>`. Shared classes in `assets/main.css` (`.panel`, `.columns`,
+`<html>`. Shared classes in `common/assets/main.css` (`.panel`, `.columns`,
 `.section-heading`, `.card-grid`, `.save-bar`, `.title-row`) and scoped styles
 use those variables; never hard-code a colour in a component.
 
@@ -647,9 +687,9 @@ use those variables; never hard-code a colour in a component.
 - New user-facing text has to exist in `backend/translation/*.yaml`; the
   cookbook eslint rule rejects unknown `_.group.key` lookups.
 - Fonts are self-hosted variable woff2 (Bitter, Source Sans 3; latin +
-  latin-ext) declared in `assets/base.css`.
+  latin-ext) declared in `common/assets/base.css`.
 - The edit form's e2e selectors depend on the `n-collapse-item` / `h6` section
-  markup of `GenericForm`, and the detail page's on `CollapseList` for tips.
+  markup of `RecipeSection`, and the detail page's on `CollapseList` for tips.
 
 ### Cookbook checkable lists
 
@@ -668,7 +708,7 @@ steps): the checkbox and the expand arrow are too small to aim at, so
 Clicks that land on the checkbox or arrow itself are left to naive-ui, so they
 are not handled twice. `RecipeIngredients.vue` does this through `row-props`
 and a click handler on the table (naive-ui has no header-row hook);
-`contrib/components/CollapseList.vue` does it for any list given a
+`common/components/CollapseList.vue` does it for any list given a
 `checked-key`, by keeping the checkbox area out of `trigger-areas`. A new
 checkable list should follow the same rule rather than invent its own.
 
@@ -677,7 +717,7 @@ checkable list should follow the same rule rather than invent its own.
 `nest_boxes/` is the SPA of the nest box database, served at `/budky/` (vite
 `base`, from `APP_PATH` in `src/config.js`). The spec lives in the gitignored
 `old_budky/docs/` (`implementation.md`, `design.md`, `visual-design.md`, the
-mockups in `mockups/`). It shares no code with the cookbook.
+mockups in `mockups/`). It shares no code with the extras.
 
 - **npm, not yarn.** It runs on `node:26-alpine`, which no longer ships yarn,
   so the lockfile is `package-lock.json` and the entrypoint runs `npm install`.
@@ -770,7 +810,7 @@ mockups in `mockups/`). It shares no code with the cookbook.
   endpoints take `type`.
 - **Built static** goes to `nest_boxes/dist`, which CI copies to
   `backend/nest_boxes_static/`; production nginx serves it like the
-  cookbook's (`deployments/base`).
+  extras' (`deployments/base`).
 - **Box rows** in the manager lists and on batch links are `BoxItem`: name,
   a tag only for what is off (`boxTags`, never "neověřená"), the note's first line; a click opens
   the full note, the type and the list's facts (`boxFacts`) on the left, and
@@ -805,40 +845,38 @@ mockups in `mockups/`). It shares no code with the cookbook.
 
 ### Game book
 
-`backend/gamebook/` is server-rendered (django-bootstrap5, Bootstrap 5.3 from
-the CDN). `static/gamebook.css` defines the palette once as its own tokens
-(`--surface`, `--primary`, …) for light and `[data-bs-theme="dark"]`, then maps
-Bootstrap's `--bs-*` variables onto them — restyle through the tokens, not per
-component. `static/gamebook/theme.js` is loaded render-blocking in `<head>` and
-sets `data-bs-theme` (and `data-theme`, which `bis/static/tinymce_dark_mode.js`
-reads for the editor skin) from localStorage `gamebook_theme`, else the OS.
+The game book is the `gamebook` app of the extras SPA (`extras/src/apps/gamebook/`,
+at `/sbornik/`) over the REST API in `backend/api/gamebook/`
+(`/api/gamebook/`); `backend/gamebook/` keeps the models, the permissions and
+the MCP tools. It signs in with the cookbook's login, so a game book page that
+needs a user sends to `/sbornik/prihlaseni/?next=…`.
 
-- The chips in the forms are the unchanged Django checkbox / radio inputs: the
-  input is visually hidden and its label drawn as a chip (`div[id^="id_"] >
-  .form-check`). The on state of the four toggle buttons is likewise pure CSS,
-  `:has([class*="-fill"])`, because `toggle_state` only swaps the icon class.
-- The TinyMCE content lives in an iframe, so it is themed separately by
-  `static/gamebook/editor.css`, injected through `content_style` in
-  `game_form.js`; its colours are hardcoded copies of the tokens.
-- `add_form` clones the last formset row from the direct children of the
-  button's parent, so the formset and its "add" button must share one wrapper
-  (`.file-forms`).
-- Access follows the cookbook: `gamebook/permissions.py` is the one place.
-  Everyone reads public games; a signed-in user creates, and edits, publishes
-  and deletes their own; editors (`BrontosaurusMovement.gamebook_editors`,
-  role `gamebook_editor`, superusers and bots) edit, delete and verify any,
-  and alone hand a game to another contributor (an email field in the form,
-  `contributor_email` over MCP; recipes the same through `chef_id`). A game
-  starts `is_public=False`. Thumbs, favourites, watching and comments need a
-  sign-in; a private comment shows only to its author, the contributor and
-  editors, and those three may delete it. `gamebook/tests/` covers these
-  rules, not the rendering.
-- `GAME_FORM_SECTIONS` in `forms.py` is the single list of `GameForm` fields and
-  of the panels the edit form groups them into.
-- Every write view needs a session, so visual
-  checks of the edit form mean rendering the view in a Django shell
-  (`RequestFactory`, `request.user = …`) and serving that HTML to Playwright via
-  `page.route`.
+- Access follows the cookbook: `gamebook/permissions.py` is the one place, and
+  the viewsets only apply it. Everyone reads public games; a signed-in user
+  creates, and edits, publishes and deletes their own; editors
+  (`BrontosaurusMovement.gamebook_editors`, role `gamebook_editor`, superusers
+  and bots, `is_gamebook_editor` in whoami) edit and delete any, and
+  alone hand a game to another contributor (`contributor_email`; recipes the
+  same through `chef_id`). A game starts `is_public=False`. Favourites and
+  comments need a sign-in; a private comment shows
+  only to its author, the contributor and editors, and those three may delete
+  it. `gamebook/tests/test_api.py` covers these rules.
+- Favourites are the user's own list, so they are `PUT` / `DELETE` on
+  `games/<id>/favourites/` rather than a field. Their count is a scalar
+  subquery (`annotate_games`), so it never multiplies rows. Thumbs up,
+  watching and verification were dropped (migration `0019`).
+- Category filters take comma-separated slugs and filter through an
+  `id__in` subquery, so a many-to-many filter needs no `distinct`.
+- People are shown by name only (`PersonSerializer`, "Anonym" without one),
+  never by email: the game book is public.
+- The HTML fields are what the shared editor's `rich` mode writes, without
+  images (`GamebookHTMLField`). The games written in TinyMCE were cleaned to
+  that by migration `0018_sanitize_html`.
+- Files are uploaded one request each (`game_files/`, multipart) after the game
+  is saved; a comment takes its files in the same multipart request
+  (`new_files`).
+- Played-at records (`PlayedAt`) and game lists (`GameList`) have models but no
+  API or page yet.
 
 ### Old BIS (1 April)
 
@@ -961,7 +999,7 @@ The API is `backend/api/nest_boxes/`, at `/api/nest_boxes/`:
   runs it, and so do `load_nest_box_help` and `testing_db dev` after the
   flush. The files must be exactly what `HelpHTMLField` stores (cookbook
   article markup plus tables, no colspan), which `test_help_content.py`
-  checks; change the help editor's Tiptap extensions with it. Links between
+  checks; change the shared editor's Tiptap extensions (`tables`) with it. Links between
   articles are `/budky/napoveda/<slug>/`, and `HtmlText` opens them in place:
   in the volunteer's offline help, or in the check form's help panel.
 - The public figures (`public/regions/`, `public/statistics/`,
@@ -1006,10 +1044,10 @@ are regexes over note vocabulary and dates. Non-obvious parts:
 - Output names old users by id only.
 
 ### Sentry
-Org `hnuti-brontosaurus`, one project per app: `backend` (Django, also the
-game book's server errors), `frontend`, `cookbook`, `nest-boxes` and
-`game-book` (browser errors only, through the Sentry loader script in
-`gamebook/sentry.html`). The SPAs report only when built with
+Org `hnuti-brontosaurus`, one project per app: `backend` (Django), `frontend`,
+`cookbook` (the extras SPA, so the game book too) and `nest-boxes`. The
+`game-book` project belonged to the server-rendered game book and gets nothing
+now. The SPAs report only when built with
 `VITE_ENVIRONMENT` `dev` or `prod`, which CI sets per deploy target, so local
 dev sends nothing.
 
@@ -1020,8 +1058,8 @@ deploy replaces the whole static directory. The production nginx
 with `Cache-Control: no-cache` and `assets/` as `immutable`, and lets a missing
 asset 404 instead of falling back to `index.html`. A tab opened before a deploy
 still asks for the old chunks: the resulting `vite:preloadError` reloads the
-page (`frontend/src/index.tsx`) or, in the cookbook, fully loads the route it
-was navigating to (`router.onError` in `cookbook/src/router.js`).
+page (`frontend/src/index.tsx`) or, in the extras, fully loads the route it
+was navigating to (`router.onError` in `extras/src/router.js`).
 
 The ingress sends `/api/`, `/admin/` and the other Django paths straight to
 gunicorn, past the pod's nginx, so Django's `GZipMiddleware` compresses those

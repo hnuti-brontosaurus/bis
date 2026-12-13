@@ -4,7 +4,7 @@ import { RouterLink, useRoute, useRouter } from "vue-router"
 import { NButton, NInput, useMessage } from "naive-ui"
 
 import AppIcon from "@/components/app/AppIcon.vue"
-import HtmlEditor from "@/components/app/HtmlEditor.vue"
+import HtmlEditor from "@shared/components/HtmlEditor.vue"
 import HtmlText from "@/components/app/HtmlText.vue"
 import { HELP_TITLES, helpTitle } from "@/composables/labels.js"
 import { useLoad } from "@/composables/useLoad.js"
@@ -40,7 +40,14 @@ const edit = () => {
   editing.value = true
 }
 
-const uploadImage = async dataUri => (await uploadHelpImage(slug.value, dataUri)).src
+const uploadImage = async dataUri => {
+  try {
+    return (await uploadHelpImage(slug.value, dataUri)).src
+  } catch (error) {
+    reportError(error)
+    return null
+  }
+}
 
 const save = async () => {
   saving.value = true
@@ -81,7 +88,12 @@ const save = async () => {
               :input-props="{ id: 'help-title' }"
             />
           </div>
-          <HtmlEditor v-model:value="draft.content" :upload-image="uploadImage" />
+          <HtmlEditor
+            v-model:value="draft.content"
+            rich
+            tables
+            :upload-image="uploadImage"
+          />
           <div class="row">
             <n-button type="primary" :loading="saving" @click="save">Uložit</n-button>
             <n-button @click="editing = false">Zrušit</n-button>

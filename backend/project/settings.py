@@ -91,7 +91,6 @@ INSTALLED_APPS = [
     "cookbook",
     "cookbook_categories",
     "nest_boxes",
-    "django_bootstrap5",
     "django_cleanup.apps.CleanupConfig",  # needs to be last
 ]
 
@@ -382,12 +381,6 @@ THUMBNAIL_SIZES = {
     "large": 1920,
 }
 
-BOOTSTRAP5 = {
-    "required_css_class": "required",
-    "field_renderers": {
-        "default": "gamebook.filters.GamebookFieldRenderer",
-    },
-}
 LOGIN_URL = "/api/auth/sign_in/"
 
 # Read back through the MCP `logs` tool, see bis/logs.py

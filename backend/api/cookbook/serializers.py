@@ -27,11 +27,10 @@ Field-shape rules:
   only what the editor can produce.
 """
 
-import re
 from itertools import groupby
 
 from api.cookbook.permissions import CookbookAccessPermission, can_delete_comment
-from api.helpers import SanitizedHTMLField
+from api.helpers import ArticleHTMLField, KeepsContentImages, SanitizesHTML
 from cookbook.models.articles import Article, ArticleImage
 from cookbook.models.cart import Cart
 from cookbook.models.chefs import Chef
@@ -64,24 +63,6 @@ from rest_framework import serializers
 from rest_framework.fields import CharField
 from rest_framework.relations import PrimaryKeyRelatedField, SlugRelatedField
 from rest_framework.validators import UniqueValidator
-from tinymce.models import HTMLField
-
-IMAGE = re.compile(r'<img[^>]*\bsrc="([^"]*)"[^>]*>')
-
-
-class ArticleHTMLField(SanitizedHTMLField):
-    tags = SanitizedHTMLField.tags | {"h2", "h3", "blockquote", "hr", "img"}
-    attributes = {**SanitizedHTMLField.attributes, "img": {"src"}}
-    classes = {
-        "img": {"size-small-left", "size-small-right", "size-medium", "size-full"}
-    }
-
-
-class SanitizesHTML:
-    serializer_field_mapping = {
-        **serializers.ModelSerializer.serializer_field_mapping,
-        HTMLField: SanitizedHTMLField,
-    }
 
 
 class ChefSerializer(serializers.ModelSerializer):
@@ -90,28 +71,6 @@ class ChefSerializer(serializers.ModelSerializer):
     class Meta:
         model = Chef
         fields = ("id", "user_id", "name", "email", "photo", "is_editor")
-
-
-class KeepsContentImages:
-    def update(self, instance, validated_data):
-        """An image is uploaded on its own the moment it is inserted, see
-        `ArticleImageSerializer`. The content is what decides which of them
-        the article keeps: the rest are deleted, and an <img> that is not one
-        of the article's images is dropped."""
-        images = {image.src: image for image in instance.images.all()}
-        kept = set()
-
-        def keep(match):
-            image = images.get(match[1])
-            if image is None:
-                return ""
-            kept.add(image.id)
-            return match[0]
-
-        validated_data["content"] = IMAGE.sub(keep, validated_data["content"])
-        instance = super().update(instance, validated_data)
-        instance.images.exclude(id__in=kept).delete()
-        return instance
 
 
 class ArticleSerializer(KeepsContentImages, serializers.ModelSerializer):

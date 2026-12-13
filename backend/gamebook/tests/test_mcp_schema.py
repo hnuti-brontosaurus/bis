@@ -67,7 +67,7 @@ def every_relation(settings, tmp_path, public_game, comments):
     PlayedAtFile.objects.create(
         played_at=played_at, file=SimpleUploadedFile("zapis.txt", b"x")
     )
-    public_game.thumbs_up.add(public_game.contributor)
+    public_game.favourites.add(public_game.contributor)
 
 
 @pytest.mark.usefixtures("core_data_for_everyone")
@@ -78,7 +78,7 @@ def test_games_resolve_every_field(schema, run, every_relation, movement):
     data = run(f"{{ games {{ {every_field(game_type, depth=2)} }} }}", chatbot)
 
     [game] = data["games"]
-    assert game["thumbsUpCount"] == 1
+    assert game["favouritesCount"] == 1
     assert game["files"][0]["url"].endswith(".txt")
     assert game["url"].endswith(f"/sbornik/program/{game['id']}/")
 

@@ -14,7 +14,6 @@ dependencies = [
     "django-admin-autocomplete-filter>=0.7",
     "django-admin-rangefilter>=0.10",
     "django-autocomplete-light>=3.9",
-    "django-bootstrap5>=23.1",
     "django-cleanup>=7.0",
     "django-cors-headers>=3.14",
     "django-filter>=23.2",

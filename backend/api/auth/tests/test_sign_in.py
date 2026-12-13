@@ -8,10 +8,8 @@ def next_of(url):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    "path", ["/o/authorize/?client_id=x&state=y", "/sbornik/program/vytvorit/"]
-)
-def test_login_required_shows_the_login_form_and_returns(client, path):
+def test_login_required_shows_the_login_form_and_returns(client):
+    path = "/o/authorize/?client_id=x&state=y"
     response = client.get(path, follow=True)
 
     logout_url = response.redirect_chain[-1][0]

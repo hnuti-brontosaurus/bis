@@ -33,7 +33,7 @@ def test_a_bot_sees_the_core_data(instructions_for):
 
     assert "Roles: bot." in text
     assert "- [yes] Core BIS data" in text
-    assert "- [yes] See, edit, publish and verify every game" in text
+    assert "- [yes] See, edit and publish every game" in text
     assert "Yours: every area." in text
     assert "- events:" in text
     assert "CORE DATA:" in text

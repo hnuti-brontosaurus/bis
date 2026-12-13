@@ -127,9 +127,7 @@ def _visible_comments(info):
     )
 
 
-@strawberry_django.type(
-    Game, exclude=["game_id", "thumbs_up", "favourites", "watchers"]
-)
+@strawberry_django.type(Game, exclude=["game_id", "favourites"])
 class GameType:
     contributor: UserType
     administration_unit: AdministrationUnitType | None
@@ -149,12 +147,6 @@ class GameType:
     @strawberry_django.field(prefetch_related=[_visible_comments])
     def comments(self) -> list[GameCommentType]:
         return self.visible_comments
-
-    @strawberry_django.field(
-        annotate={"thumbs_up_count": Count("thumbs_up", distinct=True)}
-    )
-    def thumbs_up_count(self) -> int:
-        return self.thumbs_up_count
 
     @strawberry_django.field(
         annotate={"favourites_count": Count("favourites", distinct=True)}

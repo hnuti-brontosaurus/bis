@@ -4,7 +4,10 @@ import { defineConfig } from "vite"
 import vue from "@vitejs/plugin-vue"
 import { VitePWA } from "vite-plugin-pwa"
 
+import { sharedConfig } from "../shared/vite.js"
 import { APP_PATH, DEM_TILES_URL, MAP_STYLE_URL } from "./src/config.js"
+
+const shared = sharedConfig(import.meta.url)
 
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
@@ -23,7 +26,7 @@ const MAP_DOCUMENT = new RegExp(`^(${MAP_ORIGINS})/`)
 export default defineConfig({
   base: `${APP_PATH}/`,
   plugins: [
-    vue(),
+    vue(shared.vueOptions),
     VitePWA({
       registerType: "autoUpdate",
       pwaAssets: { image: "public/logo.svg", overrideManifestIcons: true },
@@ -81,11 +84,14 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
+      ...shared.alias,
     },
+    dedupe: shared.dedupe,
   },
   server: {
     allowedHosts: ["nest_boxes", "nginx"],
     host: "0.0.0.0",
     port: 3003,
+    fs: { allow: shared.fsAllow },
   },
 })

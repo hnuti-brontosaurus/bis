@@ -38,7 +38,7 @@ repos:
     rev: v3.8.3
     hooks:
       - id: prettier
-        files: ^(frontend|cookbook|nest_boxes)/.*\.(vue|ts|tsx|js|jsx|json|md|css|scss)$
+        files: ^(frontend|extras|nest_boxes|shared)/.*\.(vue|ts|tsx|js|jsx|json|md|css|scss)$
   - repo: https://github.com/pre-commit/mirrors-eslint
     rev: v8.56.0
     hooks:
@@ -68,24 +68,24 @@ repos:
           - eslint-plugin-import@2.27.5
           - eslint-config-prettier@8.5.0
   - repo: https://github.com/pre-commit/mirrors-eslint
-    rev: v9.9.1
+    rev: v10.9.1
     hooks:
       - id: eslint
-        alias: cookbook-eslint
-        name: eslint (cookbook)
-        language_version: "22.11.0"
-        files: ^cookbook/.*\.(vue|js|jsx|cjs|mjs)$
+        alias: extras-eslint
+        name: eslint (extras)
+        language_version: "24.11.1"
+        files: ^extras/.*\.(vue|js|jsx|cjs|mjs)$
         types: [file]
-        args: ["--config", "cookbook/eslint.config.cjs", "--fix"]
+        args: ["--config", "extras/eslint.config.cjs", "--fix"]
         additional_dependencies:
-          - eslint@9.39.2
-          - eslint-plugin-vue@10.6.2
-          - vue-eslint-parser@10.4.0
+          - eslint@10.14.0
+          - eslint-plugin-vue@10.12.0
+          - vue-eslint-parser@10.4.1
           - "@vue/eslint-config-prettier@10.2.0"
           - eslint-config-prettier@10.1.8
           - eslint-plugin-unused-imports@4.4.1
-          - globals@14.0.0
-          - "@eslint/js@9.39.2"
+          - globals@17.14.0
+          - "@eslint/js@10.0.1"
           - yaml@2.8.4
   - repo: https://github.com/pre-commit/mirrors-eslint
     rev: v10.9.1
@@ -94,7 +94,7 @@ repos:
         alias: nest-boxes-eslint
         name: eslint (nest boxes)
         language_version: "24.11.1"
-        files: ^nest_boxes/.*\.(vue|js|cjs|mjs)$
+        files: ^(nest_boxes|shared)/.*\.(vue|js|cjs|mjs)$
         types: [file]
         args: ["--config", "nest_boxes/eslint.config.cjs", "--fix"]
         additional_dependencies:

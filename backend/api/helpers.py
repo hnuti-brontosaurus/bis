@@ -16,6 +16,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.fields import CharField, FileField, ImageField, SkipField
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.serializers import ModelSerializer
+from tinymce.models import HTMLField
 
 
 class Pagination(PageNumberPagination):
@@ -177,3 +178,48 @@ class SanitizedHTMLField(CharField):
         if not html and not self.allow_blank:
             self.fail("blank")
         return html
+
+
+class ArticleHTMLField(SanitizedHTMLField):
+    """A page edited in place: headings, quotes, rules and images too."""
+
+    tags = SanitizedHTMLField.tags | {"h2", "h3", "blockquote", "hr", "img"}
+    attributes = {**SanitizedHTMLField.attributes, "img": {"src"}}
+    classes = {
+        "img": {"size-small-left", "size-small-right", "size-medium", "size-full"}
+    }
+
+
+class SanitizesHTML:
+    """Model HTMLFields are written in the apps' rich-text editor and rendered
+    as HTML, so they keep only what the editor can produce."""
+
+    serializer_field_mapping = {
+        **ModelSerializer.serializer_field_mapping,
+        HTMLField: SanitizedHTMLField,
+    }
+
+
+IMAGE = re.compile(r'<img[^>]*\bsrc="([^"]*)"[^>]*>')
+
+
+class KeepsContentImages:
+    def update(self, instance, validated_data):
+        """An image is uploaded on its own the moment it is inserted, see
+        `ArticleImageSerializer`. The content is what decides which of them
+        the article keeps: the rest are deleted, and an <img> that is not one
+        of the article's images is dropped."""
+        images = {image.src: image for image in instance.images.all()}
+        kept = set()
+
+        def keep(match):
+            image = images.get(match[1])
+            if image is None:
+                return ""
+            kept.add(image.id)
+            return match[0]
+
+        validated_data["content"] = IMAGE.sub(keep, validated_data["content"])
+        instance = super().update(instance, validated_data)
+        instance.images.exclude(id__in=kept).delete()
+        return instance

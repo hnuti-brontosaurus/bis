@@ -15,12 +15,12 @@ CLEANUP := docker compose down -t 0 --remove-orphans
 TEST_PROJECT := bis-test
 TEST_FILES := -f docker-compose.yaml -f docker-compose.test.yaml
 TEST_COMPOSE := docker compose -p $(TEST_PROJECT) $(TEST_FILES)
-TEST_CLEANUP := $(TEST_COMPOSE) --profile dev --profile frontend --profile cookbook --profile nest_boxes --profile backend --profile playwright --profile playwright-frontend --profile playwright-nest-boxes down -t 0 -v --remove-orphans
+TEST_CLEANUP := $(TEST_COMPOSE) --profile dev --profile frontend --profile extras --profile nest_boxes --profile backend --profile playwright-extras --profile playwright-frontend --profile playwright-nest-boxes down -t 0 -v --remove-orphans
 
-.PHONY: build dev prodlike clean test test_backend test_frontend test_cookbook \
-        test_nest_boxes check_frontend check_cookbook check_nest_boxes \
-        e2e_frontend e2e_cookbook e2e_nest_boxes ui_frontend ui_cookbook \
-        ui_nest_boxes build_frontend build_cookbook build_nest_boxes
+.PHONY: build dev prodlike clean test test_backend test_frontend test_extras \
+        test_nest_boxes check_frontend check_extras check_nest_boxes \
+        e2e_frontend e2e_extras e2e_nest_boxes ui_frontend ui_extras \
+        ui_nest_boxes build_frontend build_extras build_nest_boxes
 
 build: .env
 	docker compose build
@@ -39,7 +39,7 @@ prodlike: clean .env
 clean: .env
 	$(CLEANUP)
 
-test: test_backend test_frontend test_cookbook test_nest_boxes
+test: test_backend test_frontend test_extras test_nest_boxes
 
 # Backend pytest. Brings up only postgres + backend in the bis-test project,
 # runs the entrypoint's `test` mode (pytest), tears down with the volume.
@@ -66,23 +66,22 @@ e2e_frontend: .env
 	$(TEST_COMPOSE) --profile frontend up --quiet-pull --wait -d
 	$(TEST_COMPOSE) --profile frontend --profile playwright-frontend run --rm $(if $(workers),-e PW_WORKERS=$(workers),) playwright-frontend test $(spec) $(if $(grep),--grep '$(grep)',)
 
-# Cookbook e2e — REAL e2e against backend + postgres. The `cookbook` profile
-# brings up nginx + cookbook + backend + postgres. Playwright runs in a third
-# container on the same docker network — no host Node toolchain involved.
-# Seeding lives in cookbook/e2e/global-setup.js, which POSTs to
-# /api/cookbook/testing/seed/.
-test_cookbook: check_cookbook e2e_cookbook
+# Extras (cookbook, game book) e2e — REAL e2e against backend + postgres. The
+# `extras` profile brings up nginx + extras + backend + postgres. Playwright
+# runs in a third container on the same docker network — no host Node
+# toolchain involved. Seeding lives in extras/e2e/global-setup.js.
+test_extras: check_extras e2e_extras
 
-check_cookbook: .env
+check_extras: .env
 	trap '$(TEST_CLEANUP)' EXIT
-	$(TEST_COMPOSE) run --rm cookbook sh docker-entrypoint.sh check
+	$(TEST_COMPOSE) run --rm extras sh docker-entrypoint.sh check
 
-e2e_cookbook: .env
+e2e_extras: .env
 	trap '$(TEST_CLEANUP)' EXIT
-	$(TEST_COMPOSE) --profile cookbook up --quiet-pull --wait -d
-	$(TEST_COMPOSE) --profile cookbook --profile playwright run --rm $(if $(workers),-e PW_WORKERS=$(workers),) playwright test $(spec) $(if $(grep),--grep '$(grep)',)
+	$(TEST_COMPOSE) --profile extras up --quiet-pull --wait -d
+	$(TEST_COMPOSE) --profile extras --profile playwright-extras run --rm $(if $(workers),-e PW_WORKERS=$(workers),) playwright-extras test $(spec) $(if $(grep),--grep '$(grep)',)
 
-# Nest box app — REAL e2e against backend + postgres, like the cookbook. The
+# Nest box app — REAL e2e against backend + postgres, like the extras. The
 # `nest_boxes` profile brings up nginx + nest_boxes + backend + postgres.
 test_nest_boxes: check_nest_boxes e2e_nest_boxes
 
@@ -102,12 +101,12 @@ ui_frontend: .env
 	$(TEST_COMPOSE) --profile frontend up --quiet-pull --wait -d
 	$(TEST_COMPOSE) --profile frontend --profile playwright-frontend run --rm --service-ports playwright-frontend test --ui --ui-host=0.0.0.0 --ui-port=8100
 
-# Interactive Playwright for the cookbook — same real-backend stack as
-# test_cookbook. Open http://localhost:8100.
-ui_cookbook: .env
+# Interactive Playwright for the extras — same real-backend stack as
+# test_extras. Open http://localhost:8100.
+ui_extras: .env
 	trap '$(TEST_CLEANUP)' EXIT
-	$(TEST_COMPOSE) --profile cookbook up --quiet-pull --wait -d
-	$(TEST_COMPOSE) --profile cookbook --profile playwright run --rm --service-ports playwright test --ui --ui-host=0.0.0.0 --ui-port=8100
+	$(TEST_COMPOSE) --profile extras up --quiet-pull --wait -d
+	$(TEST_COMPOSE) --profile extras --profile playwright-extras run --rm --service-ports playwright-extras test --ui --ui-host=0.0.0.0 --ui-port=8100
 
 # Interactive Playwright for the nest box app. Open http://localhost:8102.
 ui_nest_boxes: .env
@@ -118,8 +117,8 @@ ui_nest_boxes: .env
 build_frontend: .env
 	docker compose run --rm -e VITE_ENVIRONMENT=$${VITE_ENVIRONMENT:-dev} frontend sh docker-entrypoint.sh build
 
-build_cookbook: .env
-	docker compose run --rm -e VITE_ENVIRONMENT=$${VITE_ENVIRONMENT:-dev} cookbook sh docker-entrypoint.sh build
+build_extras: .env
+	docker compose run --rm -e VITE_ENVIRONMENT=$${VITE_ENVIRONMENT:-dev} extras sh docker-entrypoint.sh build
 
 build_nest_boxes: .env
 	docker compose run --rm -e VITE_ENVIRONMENT=$${VITE_ENVIRONMENT:-dev} nest_boxes sh docker-entrypoint.sh build

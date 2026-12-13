@@ -10,10 +10,10 @@ from rest_framework.response import Response
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def seed(request):
-    """Idempotent cookbook seed for the e2e global setup. TESTING-only."""
+    """Idempotent seed for the extras e2e global setup. TESTING-only."""
     if not settings.TESTING:
         raise Http404
-    call_command("testing_db", "cookbook")
+    call_command("testing_db", "extras")
     return Response({"ok": True})
 
 

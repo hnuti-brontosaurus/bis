@@ -75,8 +75,7 @@ def _capabilities(user):
         ),
         (
             is_gamebook_editor(user),
-            "See, edit, publish and verify every game: game book editors, "
-            "superusers and bots.",
+            "See, edit and publish every game: game book editors, superusers and bots.",
         ),
         (
             True,

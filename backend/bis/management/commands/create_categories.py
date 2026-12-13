@@ -96,8 +96,8 @@ class Command(BaseCommand):
             "--group",
             choices=["bis", "gamebook", "cookbook", "nest_boxes"],
             help="Single category group to create. Default: all. "
-            "`testing_db cookbook` passes --group cookbook to keep the "
-            "e2e seed fast.",
+            "`testing_db extras` passes the groups its e2e specs need, to "
+            "keep the seed fast.",
         )
 
     def handle(self, *args, group=None, **options):

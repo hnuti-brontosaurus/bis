@@ -6,6 +6,7 @@ urlpatterns = [
     path("web/", include("api.web.urls")),
     path("categories/", include("api.categories.urls")),
     path("cookbook/", include("api.cookbook.urls")),
+    path("gamebook/", include("api.gamebook.urls")),
     path("nest_boxes/", include("api.nest_boxes.urls")),
     path("frontend/", include("api.frontend.urls")),
     path("manage/", include("api.manage.urls")),

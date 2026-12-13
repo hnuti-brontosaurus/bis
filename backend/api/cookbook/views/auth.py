@@ -6,6 +6,7 @@ from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from drf_spectacular.utils import extend_schema
+from gamebook.permissions import is_editor as is_gamebook_editor
 from login_code.models import cookbook_login_throttle
 from rest_framework.decorators import api_view
 from rest_framework.exceptions import AuthenticationFailed, ValidationError
@@ -19,6 +20,7 @@ def get_user_data(user):
         "is_authenticated": user.is_authenticated,
         "is_chef": user.is_authenticated and user.is_chef,
         "is_editor": user.is_authenticated and user.is_editor,
+        "is_gamebook_editor": is_gamebook_editor(user),
         "user": {},
         "chef": {},
     }

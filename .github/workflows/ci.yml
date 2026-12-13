@@ -53,23 +53,23 @@ jobs:
           key: frontend-deps-${{ hashFiles('frontend/yarn.lock') }}
       - run: make check_frontend
 
-  check-cookbook:
+  check-extras:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
-      - name: Build cookbook image
+      - name: Build extras image
         uses: docker/build-push-action@v6
         with:
-          context: ./cookbook
+          context: ./extras
           load: true
-          tags: bis-cookbook:latest
-          cache-from: type=gha,scope=cookbook
+          tags: bis-extras:latest
+          cache-from: type=gha,scope=extras
       - uses: actions/cache/restore@v4
         with:
-          path: cookbook/node_modules
-          key: cookbook-deps-${{ hashFiles('cookbook/yarn.lock') }}
-      - run: make check_cookbook
+          path: extras/node_modules
+          key: extras-deps-${{ hashFiles('extras/package-lock.json') }}
+      - run: make check_extras
 
   check-nest-boxes:
     runs-on: ubuntu-22.04
@@ -132,7 +132,7 @@ jobs:
           path: frontend/playwright-report
           retention-days: 7
 
-  e2e-cookbook:
+  e2e-extras:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -152,30 +152,30 @@ jobs:
           load: true
           tags: bis-backend:latest
           cache-from: type=gha,scope=backend
-      - name: Build cookbook image
+      - name: Build extras image
         uses: docker/build-push-action@v6
         with:
-          context: ./cookbook
+          context: ./extras
           load: true
-          tags: bis-cookbook:latest
-          cache-from: type=gha,scope=cookbook
+          tags: bis-extras:latest
+          cache-from: type=gha,scope=extras
       - uses: actions/cache/restore@v4
         with:
-          path: cookbook/node_modules
-          key: cookbook-deps-${{ hashFiles('cookbook/yarn.lock') }}
+          path: extras/node_modules
+          key: extras-deps-${{ hashFiles('extras/package-lock.json') }}
 
       - name: Wait for the Playwright image
         run: |
           while kill -0 "$(cat /tmp/pw-pull.pid)" 2>/dev/null; do sleep 1; done
           cat /tmp/pw-pull.log
 
-      - run: make e2e_cookbook
+      - run: make e2e_extras
 
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report-cookbook
-          path: cookbook/playwright-report
+          name: playwright-report-extras
+          path: extras/playwright-report
           retention-days: 7
 
   e2e-nest-boxes:
@@ -247,14 +247,14 @@ jobs:
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
 
-      - name: Build cookbook image
+      - name: Build extras image
         uses: docker/build-push-action@v6
         with:
-          context: ./cookbook
+          context: ./extras
           load: true
-          tags: bis-cookbook:latest
-          cache-from: type=gha,scope=cookbook
-          cache-to: type=gha,mode=max,scope=cookbook
+          tags: bis-extras:latest
+          cache-from: type=gha,scope=extras
+          cache-to: type=gha,mode=max,scope=extras
 
       - name: Build nest boxes image
         uses: docker/build-push-action@v6
@@ -271,11 +271,11 @@ jobs:
           path: frontend/node_modules
           key: frontend-deps-${{ hashFiles('frontend/yarn.lock') }}
 
-      - name: Cache cookbook node_modules
+      - name: Cache extras node_modules
         uses: actions/cache@v4
         with:
-          path: cookbook/node_modules
-          key: cookbook-deps-${{ hashFiles('cookbook/yarn.lock') }}
+          path: extras/node_modules
+          key: extras-deps-${{ hashFiles('extras/package-lock.json') }}
 
       - name: Cache nest boxes node_modules
         uses: actions/cache@v4
@@ -291,13 +291,13 @@ jobs:
       - name: Copy frontend static files to backend
         run: cp -r frontend/build/* backend/frontend_static/
 
-      - name: Build cookbook
+      - name: Build extras
         env:
           VITE_ENVIRONMENT: ${{ startsWith(github.ref, 'refs/tags/v') && 'prod' || 'dev' }}
-        run: make build_cookbook
+        run: make build_extras
 
-      - name: Copy cookbook static files to backend
-        run: cp -r cookbook/dist/* backend/cookbook_static/
+      - name: Copy extras static files to backend
+        run: cp -r extras/dist/* backend/extras_static/
 
       - name: Build nest boxes
         env:
@@ -327,7 +327,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=backend
 
   deploy-dev:
-    needs: [pre-commit, test-backend, check-frontend, check-cookbook, check-nest-boxes, e2e-frontend, e2e-cookbook, e2e-nest-boxes, build]
+    needs: [pre-commit, test-backend, check-frontend, check-extras, check-nest-boxes, e2e-frontend, e2e-extras, e2e-nest-boxes, build]
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '#deploy')
 
@@ -336,7 +336,7 @@ jobs:
         run: curl -X POST --fail -F token=${{ secrets.GITLAB_TOKEN }} -F "ref=main" -F "variables[TARGET_ENV]=devel" -F "variables[TARGET_TAG]=$GITHUB_SHA" https://gitlab.com/api/v4/projects/43999052/trigger/pipeline
 
   deploy-prod:
-    needs: [pre-commit, test-backend, check-frontend, check-cookbook, check-nest-boxes, e2e-frontend, e2e-cookbook, e2e-nest-boxes, build]
+    needs: [pre-commit, test-backend, check-frontend, check-extras, check-nest-boxes, e2e-frontend, e2e-extras, e2e-nest-boxes, build]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
 

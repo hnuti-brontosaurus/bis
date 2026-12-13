@@ -10,14 +10,14 @@ local_settings.py
 /backend/logs
 /backend/backend_static
 /backend/frontend_static
-/backend/cookbook_static
+/backend/extras_static
 /backend/nest_boxes_static
 /frontend/public/application.*
 /frontend/public/index.html
 /frontend/test/public
-/cookbook/.env.local
-/cookbook/dist
-/cookbook/node_modules
+/extras/.env.local
+/extras/dist
+/extras/node_modules
 dj_static
 /docker-compose/dev_exported_config.yaml
 
@@ -29,8 +29,8 @@ __pycache__
 /package.json
 /yarn.lock
 
-/cookbook/test-results
-/cookbook/playwright-report
+/extras/test-results
+/extras/playwright-report
 /frontend/test-results
 /frontend/playwright-report
 

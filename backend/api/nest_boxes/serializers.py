@@ -1,5 +1,5 @@
 from administration_units.models import AdministrationUnit
-from api.cookbook.serializers import ArticleHTMLField, KeepsContentImages
+from api.helpers import ArticleHTMLField, KeepsContentImages
 from bis.models import User
 from categories.models import (
     NestBoxEndReason,

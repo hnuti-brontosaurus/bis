@@ -69,11 +69,11 @@ def test_create_saves_a_private_game_of_the_signed_in_user(other_user, game_data
 
 def test_create_ignores_server_set_fields(other_user, game_data):
     tools_for(other_user).gamebook_create_game(
-        {**game_data, "is_verified": True, "stars": 5, "contributor": 1}
+        {**game_data, "stars": 5, "contributor": 1}
     )
 
     game = Game.objects.get()
-    assert (game.is_verified, game.stars, game.contributor) == (False, None, other_user)
+    assert (game.stars, game.contributor) == (None, other_user)
 
 
 def test_validate_only_saves_nothing(other_user, game_data):
@@ -155,8 +155,8 @@ def test_only_contributor_and_editors_update(
     assert (public_game.name == "Pašeráci 2") == allowed
     if not allowed:
         assert result == (
-            "Error: only the game's contributor or a game book editor may edit"
-            f" game {public_game.id}."
+            "Error: Only the game's contributor or a game book editor may edit"
+            " the game."
         )
 
 
@@ -208,11 +208,11 @@ def test_files_need_edit_permission(media, other_user, public_game):
     game_file = GameFile.objects.create(game=public_game, file="game_files/a.pdf")
     tools = tools_for(other_user)
 
-    added = tools.gamebook_add_file(public_game.id, "b.pdf", "")
+    added = tools.gamebook_add_file(public_game.id, "b.pdf", "JQ==")
     removed = tools.gamebook_remove_file(game_file.id)
 
-    assert added.startswith("Error: only the game's contributor")
-    assert removed.startswith("Error: only the game's contributor")
+    assert added.startswith("Error: Only the game's contributor")
+    assert removed.startswith("Error: Only the game's contributor")
     assert GameFile.objects.count() == 1
 
 
@@ -235,7 +235,9 @@ def test_only_editors_name_the_contributor(contributor, other_user, game_data):
         game_data, contributor_email=contributor.email
     )
 
-    assert result == "Error: only game book editors may name the contributor."
+    assert result.splitlines()[1:] == [
+        "contributor_email: Only game book editors may name the contributor."
+    ]
     assert not Game.objects.filter(name=game_data["name"]).exists()
 
 
@@ -244,4 +246,6 @@ def test_unknown_contributor_is_reported(editor, public_game):
         public_game.id, {}, contributor_email="nobody@example.com"
     )
 
-    assert result == "Error: there is no BIS account with the email nobody@example.com."
+    assert result.splitlines()[1:] == [
+        "contributor_email: There is no BIS account with the email nobody@example.com."
+    ]

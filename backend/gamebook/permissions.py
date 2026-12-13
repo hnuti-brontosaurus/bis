@@ -10,8 +10,7 @@ Writes:
   * Game: any signed-in user creates; the contributor edits and deletes their
     own, an editor edits and deletes any and alone hands a game to another
     contributor. Only the contributor or an editor publishes.
-  * is_verified: editors only.
-  * Thumbs up, favourites, watching, comments: any signed-in user, on a game
+  * Favourites, comments: any signed-in user, on a game
     they can see.
   * Deleting a comment: its author, the game's contributor and editors; nobody
     edits one.

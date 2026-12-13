@@ -7,7 +7,6 @@ from django.contrib.postgres.search import SearchVector
 from django.core.exceptions import ValidationError
 from django.db import models as m
 from django.db.models import CASCADE, PROTECT, SET_NULL
-from django.urls import reverse
 from event.models import Event
 from gamebook_categories.models import (
     GameLengthCategory,
@@ -72,13 +71,10 @@ class Game(BaseModel):
         related_name="games",
     )
     # rating
-    thumbs_up = m.ManyToManyField(User, related_name="thumbed_up_games", blank=True)
     favourites = m.ManyToManyField(User, related_name="favourite_games", blank=True)
-    watchers = m.ManyToManyField(User, related_name="watched_games", blank=True)
     stars = m.PositiveSmallIntegerField(
         choices=[(i, "★" * i) for i in range(1, 6)], blank=True, null=True
     )
-    is_verified = m.BooleanField(default=False)
 
     # categories
     tags = m.ManyToManyField(Tag, related_name="games", blank=True)
@@ -134,7 +130,7 @@ class Game(BaseModel):
         super().save(force_insert, force_update, using, update_fields)
 
     def get_absolute_url(self):
-        return reverse("game", kwargs={"pk": self.pk})
+        return f"/sbornik/program/{self.pk}/"
 
     def clean(self):
         if not self.is_original and not self.origin:
@@ -175,7 +171,7 @@ class Comment(BaseModel):
         return "Komentář"
 
     def get_absolute_url(self):
-        return reverse("game", kwargs={"pk": self.game.pk})
+        return self.game.get_absolute_url()
 
 
 @translate_model

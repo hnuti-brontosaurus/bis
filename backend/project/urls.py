@@ -28,7 +28,6 @@ urlpatterns = [
     path("_nested_admin/", include("nested_admin.urls")),
     path("tinymce/", include("tinymce.urls")),
     path(f"{settings.API_BASE}", include("api.urls")),
-    path("sbornik/", include("gamebook.urls")),
     path("stary/", include("old_bis.urls")),
     path("docs/", docs_index, name="docs"),
     path("docs/sensitivity/", data_sensitivity, name="data_sensitivity"),

@@ -4,7 +4,7 @@
 //
 // It is regenerated from backend/translation/{model,string}_translations.yaml
 // by backend/translation/generate_translations.py whenever the yamls change.
-// source-hash: 5734c20e183457f3
+// source-hash: 061101c87b1e7e3a
 
 export const baseAddress = { _name: 'Adresa', _name_plural: 'Adresa' } as const
 
@@ -825,14 +825,8 @@ export const game = {
     'Základní článek (RC/klub)',
     'Chceš program přiřadit pod určitý článek? Dej mu kredit!',
   ],
-  thumbs_up: 'Dali palec nahoru',
   favourites: 'Oblíbili si',
-  watchers: 'Sledují',
   stars: ['Počet hvězd', 'Interní hodnocení pro editory'],
-  is_verified: [
-    'Je program ověřen?',
-    'Editor může program ověřit, záruka brontosauří kvality',
-  ],
   tags: [
     'Tagy',
     'Pokud ti nějaký tag chybí, napiš mi na sbornik@brontosaurus.cz, díky!',
@@ -1373,7 +1367,7 @@ export const event_categories = {
   public__other__eco_tent: 'Ekostan',
 } as const
 
-export const cookbook = {
+export const extras = {
   common: {
     back: 'Zpět',
     filters: 'filtry',
@@ -1529,57 +1523,11 @@ export const cookbook = {
     join_us:
       'Přidej svůj recept, pomoz s kuchařkou nebo se zapoj do Brontosaura.',
   },
-  editor: {
-    bold: 'Tučně',
-    italic: 'Kurzíva',
-    bullet_list: 'Odrážky',
-    ordered_list: 'Číslovaný seznam',
-    link: 'Odkaz',
-    insert: 'Vložit',
-    heading_2: 'Nadpis',
-    heading_3: 'Podnadpis',
-    quote: 'Citace',
-    horizontal_rule: 'Oddělovač',
-    image: 'Obrázek',
+  article: {
+    edit: 'Upravit',
     image_error: 'Obrázek se nepodařilo nahrát',
-    image_small_left: 'Malý vlevo',
-    image_small_right: 'Malý vpravo',
-    image_medium: 'Střední',
-    image_full: 'Celá šířka',
-    emoji: 'Emoji',
+    empty: 'Na tomhle článku se ještě pracuje.',
   },
-  emoji_picker: {
-    categories: 'Kategorie',
-    unsupported: 'Tvůj prohlížeč neumí zobrazit barevné emoji.',
-    favorites: 'Oblíbené',
-    loading: 'Načítám…',
-    network_error: 'Emoji se nepodařilo načíst.',
-    region: 'Výběr emoji',
-    search_description:
-      'Až se objeví výsledky, vyber šipkami nahoru a dolů a potvrď Enterem.',
-    search: 'Hledat (anglicky)',
-    search_results: 'Výsledky hledání',
-    skin_tone_description:
-      'Po rozbalení vyber šipkami nahoru a dolů a potvrď Enterem.',
-    skin_tone: 'Vyber odstín pleti (teď {skinTone})',
-    skin_tones: 'Odstíny pleti',
-    skin_tone_default: 'Výchozí',
-    skin_tone_light: 'Světlý',
-    skin_tone_medium_light: 'Středně světlý',
-    skin_tone_medium: 'Střední',
-    skin_tone_medium_dark: 'Středně tmavý',
-    skin_tone_dark: 'Tmavý',
-    category_smileys_emotion: 'Smajlíci a emoce',
-    category_people_body: 'Lidé a tělo',
-    category_animals_nature: 'Zvířata a příroda',
-    category_food_drink: 'Jídlo a pití',
-    category_travel_places: 'Cestování a místa',
-    category_activities: 'Aktivity',
-    category_objects: 'Předměty',
-    category_symbols: 'Symboly',
-    category_flags: 'Vlajky',
-  },
-  article: { edit: 'Upravit', empty: 'Na tomhle článku se ještě pracuje.' },
   section: { tips: 'tip', steps: 'krok', ingredients: 'přísada', part: 'část' },
   comments: {
     title: 'Komentáře',
@@ -1669,5 +1617,52 @@ export const cookbook = {
     login_required: 'Pro pokračování se přihlas nebo zaregistruj.',
     chef_required_profile:
       'Pro přidávání receptů je potřeba mít profil kuchařstva. Vyplň ho níže.',
+  },
+  gamebook: {
+    title: 'Sborník her',
+    games: 'Programy',
+    create: 'Vytvořit nový',
+    search_placeholder: 'Hledej v textu',
+    order: 'Pořadí',
+    order_newest: 'Nejnovější',
+    order_favourite: 'Nejoblíbenější',
+    mine: 'Jen mé programy',
+    favourite: 'Jen mé oblíbené',
+    is_original: 'Jen autorské programy',
+    created_after: 'Vytvořeno po',
+    created_before: 'Vytvořeno před',
+    no_results: 'Žádný program neodpovídá filtrům',
+    private: 'neveřejný',
+    original: 'autorský program',
+    favourite_toggle: 'Oblíbený',
+    edit: 'Upravit',
+    delete: 'Smazat',
+    delete_confirm: 'Opravdu smazat program?',
+    deleted: 'Program smazán',
+    files: 'Soubory',
+    add_files: 'Přidat soubory',
+    comments: 'Komentáře',
+    comment_placeholder: 'Napiš komentář…',
+    comment_files: 'Přiložit soubory',
+    comment_submit: 'Okomentovat',
+    comment_private: 'Neveřejný komentář',
+    comment_delete: 'Smazat komentář',
+    comment_delete_confirm: 'Opravdu smazat komentář?',
+    sign_in_to_comment: 'Pro komentování se přihlas.',
+    sign_in: 'Přihlásit se',
+    sign_out: 'Odhlásit se',
+    edit_title: 'Úprava programu',
+    create_title: 'Nový program',
+    section_basics: 'Základ',
+    section_categories: 'Zařazení',
+    section_description: 'Popis',
+    contributor_email: 'E-mail přispěvatele',
+    contributor_email_hint:
+      'Program předáš jinému přispěvateli zadáním e-mailu jeho účtu v BISu.',
+    load_error: 'Program se nepodařilo načíst',
+    save_error: 'Program se nepodařilo uložit',
+    file_error: 'Soubor se nepodařilo nahrát',
+    action_error: 'Akce se nepodařila',
+    saved: 'Uloženo',
   },
 } as const
