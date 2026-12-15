@@ -1,5 +1,4 @@
 from administration_units.models import AdministrationUnit
-from bis.helpers import filter_queryset_with_multiple_or_queries
 from bis.models import User
 from categories.models import DonationSourceCategory, DonorEventCategory
 from dateutil.utils import today
@@ -11,7 +10,6 @@ from django.db.models import (
     Index,
     Max,
     Min,
-    Q,
     Sum,
     TextChoices,
     Value,
@@ -113,17 +111,6 @@ class Donor(m.Model):
 
         self.save()
         other.delete()
-
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        queries = [Q(user=perm.user)]
-        if perm.user.is_board_member:
-            queries += [
-                Q(regional_center_support__in=perm.user.administration_units.all()),
-                Q(basic_section_support__in=perm.user.administration_units.all()),
-            ]
-
-        return filter_queryset_with_multiple_or_queries(queryset, queries)
 
     def has_active_recurrent_donation(self):
         return self.pledges.filter(
@@ -250,20 +237,6 @@ class Donation(m.Model):
     class Meta:
         ordering = ("-donated_at",)
         indexes = [Index(fields=["donated_at"])]
-
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        return filter_queryset_with_multiple_or_queries(
-            queryset,
-            [
-                Q(
-                    donor__regional_center_support__in=perm.user.administration_units.all()
-                ),
-                Q(
-                    donor__basic_section_support__in=perm.user.administration_units.all()
-                ),
-            ],
-        )
 
 
 @translate_model

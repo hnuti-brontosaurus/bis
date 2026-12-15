@@ -17,7 +17,6 @@ from bis.models import (
     UserClosePerson,
     UserContactAddress,
 )
-from bis.permissions import Permissions
 from categories.models import OpportunityPriority
 from categories.serializers import (
     DietCategorySerializer,
@@ -39,6 +38,7 @@ from categories.serializers import (
     RoleCategorySerializer,
     TeamRoleCategorySerializer,
 )
+from common.policies import policy, policy_of
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import ManyToManyField
@@ -468,44 +468,8 @@ class UserSerializer(ModelSerializer):
     def update(self, instance, validated_data):
         email = validated_data.get("email")
         if email and email != instance.email:
-            user = self.context["request"].user
-            if instance != user:
-                if user.is_superuser:
-                    pass
-                elif user.is_office_worker:
-                    if instance.is_superuser:
-                        raise ValidationError(
-                            "Cannot change email of superuser as office worker"
-                        )
-                elif user.is_board_member:
-                    if instance.is_superuser or instance.is_office_worker:
-                        raise ValidationError(
-                            "Cannot change email of superuser or office worker as board member"
-                        )
-                    if instance.is_board_member:
-                        for user_administration_unit in user.administration_units.all():
-                            for (
-                                instance_administration_unit
-                            ) in instance.administration_units.all():
-                                if (
-                                    user_administration_unit
-                                    == instance_administration_unit
-                                ):
-                                    break
-                            else:
-                                raise ValidationError(
-                                    "Cannot change email of board member of different administration unit then yours"
-                                )
-                elif user.is_organizer:
-                    if (
-                        instance.is_superuser
-                        or instance.is_office_worker
-                        or instance.is_board_member
-                    ):
-                        raise ValidationError(
-                            "Cannot change email of superuser, office worker or board member as "
-                            "organizer"
-                        )
+            if not policy_of(self.context["request"], User).may_change_email(instance):
+                raise ValidationError("Nemůžeš změnit email tohoto uživatele")
 
         return super().update(instance, validated_data)
 
@@ -690,8 +654,8 @@ class SimpleParticipantSerializer(ModelSerializer):
     @staticmethod
     def _is_visible_user(requester, instance):
         return (
-            Permissions(requester, User, "frontend")
-            .filter_queryset(User.objects.filter(pk=instance.pk))
+            policy(requester, User, "frontend")
+            .filter_visible(User.objects.filter(pk=instance.pk))
             .exists()
         )
 
@@ -823,7 +787,7 @@ class EventSerializer(ModelSerializer):
         return shared_folder_link(event)
 
     def get_excluded_fields(self, fields):
-        if self.context["request"].user.is_member_only:
+        if not policy_of(self.context["request"], Event).may_see_organizer_fields():
             return ["organizers_note", "finance", "record"]
 
         return []
@@ -831,7 +795,7 @@ class EventSerializer(ModelSerializer):
     def create(self, validated_data):
         user = self.context["request"].user
         if validated_data["end"].year <= get_locked_year():
-            if not user.is_superuser and not user.is_office_worker:
+            if not policy_of(self.context["request"], Event).may_manage_archive():
                 raise DjangoValidationError("Nemůžeš vytvářet události v minulosti")
 
         validated_data["created_by"] = user
@@ -857,10 +821,9 @@ class EventSerializer(ModelSerializer):
         return instance
 
     def update(self, instance, validated_data):
-        user = self.context["request"].user
         if validated_data.get("end") and instance.end != validated_data["end"]:
             if validated_data["end"].year <= get_locked_year():
-                if not user.is_superuser and not user.is_office_worker:
+                if not policy_of(self.context["request"], Event).may_manage_archive():
                     raise DjangoValidationError(
                         "Nemůžeš změnit datum události do minulosti"
                     )

@@ -1,7 +1,6 @@
 from bis.admin_permissions import PermissionMixin
 from bis.models import User
 from django.contrib import admin
-from django.contrib.messages import ERROR
 from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.utils.safestring import mark_safe
@@ -70,17 +69,8 @@ class DuplicateUserAdmin(PermissionMixin, NestedModelAdmin):
 
     def render_change_form(self, request, context, obj=None, *args, **kwargs):
         if obj:
-            context["merge_disabled"] = not obj.can_be_merged_by(request.user)
+            context["merge_disabled"] = not self.policy(request).may_merge(obj)
         return super().render_change_form(request, context, obj, *args, **kwargs)
-
-
-@admin.action(description="Označit za zpracovné")
-def mark_as_resolved(model_admin, request, queryset):
-    if not all(obj.has_edit_permission(request.user) for obj in queryset):
-        return model_admin.message_user(
-            request, "Nemáš právo editovat vybrané objekty", ERROR
-        )
-    queryset.update(is_resolved=True)
 
 
 @admin.register(Announcement)

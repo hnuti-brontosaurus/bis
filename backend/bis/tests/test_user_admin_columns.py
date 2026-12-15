@@ -51,7 +51,6 @@ def make_donor(email, **kwargs):
 def board_member(unit):
     user = make_user("board@example.com")
     unit.board_members.add(user)
-    user.can_see_all = False
     user.is_board_member = True
     return user
 
@@ -122,7 +121,7 @@ def test_campaign_history_is_shown_to_those_who_see_the_donor(unit, board_member
     supporter = make_donor("supporter@example.com", basic_section_support=unit)
     stranger = make_donor("stranger@example.com")
     office = make_user("office@example.com")
-    office.can_see_all = True
+    office.is_office_worker = True
 
     assert DonorEventAdminInline in user_inlines(board_member, supporter.user)
     assert DonorEventAdminInline not in user_inlines(board_member, stranger.user)

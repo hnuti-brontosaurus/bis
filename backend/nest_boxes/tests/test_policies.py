@@ -1,6 +1,23 @@
 from bis.models import User
+from common.policies import policy
 from django.contrib.auth.models import AnonymousUser
-from nest_boxes.permissions import can_manage, is_manager, manageable_areas
+from nest_boxes.models import Area
+
+
+def areas_policy(user):
+    return policy(user, Area, "frontend")
+
+
+def is_manager(user):
+    return areas_policy(user).has_add_permission()
+
+
+def can_manage(user, area):
+    return areas_policy(user).has_change_permission(area)
+
+
+def manageable_areas(user):
+    return areas_policy(user).filter_visible()
 
 
 def fresh(user):
@@ -51,3 +68,13 @@ def test_others_do_not_manage(movement, area, manager):
 def test_superuser_manages(movement, area):
     assert is_manager(fresh(movement.director))
     assert can_manage(fresh(movement.director), area)
+
+
+def test_bot_manages_only_over_the_mcp(movement, area, manager):
+    manager.is_bot = True
+    manager.save()
+    bot = fresh(manager)
+    assert not is_manager(bot)
+    assert not manageable_areas(bot).exists()
+    assert policy(bot, Area, "mcp").has_change_permission(area)
+    assert policy(bot, Area, "mcp").filter_visible().count() == 1

@@ -262,7 +262,9 @@ def test_mcp_logs_are_for_superusers_and_the_bot(
     stored, settings, is_superuser, is_bot, allowed
 ):
     settings.LOG_DIR = stored
-    user = SimpleNamespace(id=1, is_superuser=is_superuser, is_bot=is_bot)
+    user = SimpleNamespace(
+        id=1, is_authenticated=True, is_superuser=is_superuser, is_bot=is_bot
+    )
     tools = BISTools(request=SimpleNamespace(user=user))
 
     result = tools.logs(**WHOLE_DAY)

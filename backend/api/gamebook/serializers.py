@@ -14,10 +14,10 @@ from os.path import basename
 
 from api.helpers import SanitizedHTMLField
 from bis.models import User
+from common.policies import policy_of
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from gamebook.models import Comment, CommentFile, Game, GameFile
-from gamebook.permissions import can_delete_comment, can_edit_game, is_editor
 from gamebook_categories.models import BaseCategory
 from rest_framework import serializers
 from rest_framework.fields import get_error_detail
@@ -134,10 +134,10 @@ class GameSerializer(serializers.ModelSerializer):
         return field_class, kwargs
 
     def get_can_edit(self, game):
-        return can_edit_game(self.context["request"].user, game)
+        return policy_of(self.context["request"], Game).has_change_permission(game)
 
     def validate_contributor_email(self, email):
-        if not is_editor(self.context["request"].user):
+        if not policy_of(self.context["request"], Game).may_edit_all():
             raise serializers.ValidationError(
                 "Only game book editors may name the contributor."
             )
@@ -217,7 +217,8 @@ class CommentSerializer(serializers.ModelSerializer):
             self.fields["game"].queryset = games
 
     def get_can_delete(self, comment):
-        return can_delete_comment(self.context["request"].user, comment)
+        request = self.context["request"]
+        return policy_of(request, Comment).has_delete_permission(comment)
 
     @transaction.atomic
     def create(self, validated_data):

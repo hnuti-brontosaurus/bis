@@ -29,8 +29,8 @@ Field-shape rules:
 
 from itertools import groupby
 
-from api.cookbook.permissions import CookbookAccessPermission, can_delete_comment
 from api.helpers import ArticleHTMLField, KeepsContentImages, SanitizesHTML
+from common.policies import policy_of
 from cookbook.models.articles import Article, ArticleImage
 from cookbook.models.cart import Cart
 from cookbook.models.chefs import Chef
@@ -270,9 +270,7 @@ class VisibleRecipeField(PrimaryKeyRelatedField):
     """A recipe the requesting user can see."""
 
     def get_queryset(self):
-        return CookbookAccessPermission.filter_visible(
-            self.context["request"], Recipe.objects.all()
-        )
+        return policy_of(self.context["request"], Recipe).filter_visible()
 
 
 class RecipeCommentSerializer(SanitizesHTML, serializers.ModelSerializer):
@@ -303,7 +301,8 @@ class RecipeCommentSerializer(SanitizesHTML, serializers.ModelSerializer):
         return user.chef.name if user.is_chef else user.first_name
 
     def get_can_delete(self, comment):
-        return can_delete_comment(self.context["request"].user, comment)
+        request = self.context["request"]
+        return policy_of(request, RecipeComment).has_delete_permission(comment)
 
 
 class RecipeNoteSerializer(SanitizesHTML, WritableNestedModelSerializer):

@@ -67,13 +67,13 @@ from bis.models import (
     UserContactAddress,
     UserEmail,
 )
-from bis.permissions import Permissions
 from categories.models import (
     DonorEventCategory,
     MembershipCategory,
     PronounCategory,
     QualificationCategory,
 )
+from common.policies import policy
 from dateutil.utils import today
 from django import forms
 from django.contrib import admin, messages
@@ -189,11 +189,7 @@ class LocationAdmin(PermissionMixin, ModelAdmin):
 
     def get_actions(self, request):
         actions = super().get_actions(request)
-        if not (
-            request.user.is_superuser
-            or request.user.is_office_worker
-            or request.user.is_chairman
-        ):
+        if not self.policy(request).may_merge():
             del actions["merge_selected_first"]
             del actions["merge_selected_last"]
         return actions
@@ -324,7 +320,7 @@ class UserOfferedHelpAdmin(PermissionMixin, NestedStackedInline):
 
 @admin.action(description="Označ vybrané mužským oslovením")
 def mark_as_man(model_admin, request, queryset):
-    perms = Permissions(request.user, User, "backend")
+    perms = policy(request.user, User, "backend")
     if not all(perms.has_change_permission(obj) for obj in queryset):
         return model_admin.message_user(
             request, "Nemáš právo editovat vybrané objekty", ERROR
@@ -334,7 +330,7 @@ def mark_as_man(model_admin, request, queryset):
 
 @admin.action(description="Označ vybrané ženským oslovením")
 def mark_as_woman(model_admin, request, queryset):
-    perms = Permissions(request.user, User, "backend")
+    perms = policy(request.user, User, "backend")
     if not all(perms.has_change_permission(obj) for obj in queryset):
         return model_admin.message_user(
             request, "Nemáš právo editovat vybrané objekty", ERROR
@@ -445,7 +441,7 @@ TAG_OPERATIONS = [
 
 @admin.action(description="Přidat / odebrat dočasný štítek…")
 def change_user_tag(model_admin, request, queryset):
-    if not (request.user.is_superuser or request.user.is_office_worker):
+    if not policy(request.user, UserTag, "backend").has_change_permission():
         return model_admin.message_user(request, "Nemáš právo upravovat štítky", ERROR)
 
     if "apply" in request.POST:
@@ -504,16 +500,10 @@ def export_emails(view, request, queryset):
     return HttpResponse("<br>".join(emails))
 
 
-def sees_donor_data(viewer, user):
-    # The campaign history used to hang on the donor, so it stays visible to
-    # exactly those who may see the person's donor profile.
-    return viewer.can_see_all or visible_donors(viewer).filter(user=user).exists()
-
-
 @admin.action(description="Zašli potvrzení o daru")
 def send_donation_confirmation(model_admin, request, queryset):
     donors = visible_donors(request.user).filter(user__in=queryset.values("pk"))
-    perms = Permissions(request.user, Donor, "backend")
+    perms = policy(request.user, Donor, "backend")
     if not all(perms.has_change_permission(donor) for donor in donors):
         return model_admin.message_user(
             request, "Nemáš právo editovat vybrané objekty", ERROR
@@ -581,14 +571,14 @@ class UserAdmin(
             name = action_func.__name__
             actions[name] = (action_func, name, action_func.short_description)
 
-        if request.user.is_superuser or request.user.is_office_worker:
+        if policy(request.user, UserTag, "backend").has_change_permission():
             actions["change_user_tag"] = (
                 change_user_tag,
                 "change_user_tag",
                 change_user_tag.short_description,
             )
 
-        if Permissions(request.user, Donor, "backend").has_add_permission():
+        if policy(request.user, Donor, "backend").has_add_permission():
             actions["change_fundraising_campaign"] = (
                 change_fundraising_campaign,
                 "change_fundraising_campaign",
@@ -618,7 +608,7 @@ class UserAdmin(
             "get_membership_actions",
             "create_membership",
         )
-        if not request.user.is_superuser and not request.user.is_office_worker:
+        if not self.policy(request).may_manage_records():
             readonly_fields += ("behaviour_issues",)
 
         return readonly_fields
@@ -704,13 +694,14 @@ class UserAdmin(
 
     def get_fieldsets(self, request, obj=None):
         fieldsets = super().get_fieldsets(request, obj)
-        if request.user.is_superuser or request.user.is_office_worker:
+        users = self.policy(request)
+        if users.may_manage_records():
             for header, data in fieldsets:
                 if header == "Interní data":
                     if "office_workers_note" not in data["fields"]:
                         data["fields"].append("office_workers_note")
 
-                    if request.user.is_superuser and "get_token" not in data["fields"]:
+                    if users.may_manage_access() and "get_token" not in data["fields"]:
                         data["fields"] += [
                             "get_token",
                             "is_bot",
@@ -869,9 +860,9 @@ class UserAdmin(
             EYCACardAdmin,
             DuplicateUserAdminInline,
         ]
-        if obj and sees_donor_data(request.user, obj):
+        if obj and policy(request.user, Donor, "backend").may_see_donor_of(obj):
             inlines += [DonorAdminInline, DonorEventAdminInline]
-        if request.user.is_superuser and obj:
+        if obj and policy(request.user, UserEmail, "backend").has_change_permission():
             inlines.append(UserEmailAdmin)
         return inlines
 
@@ -947,7 +938,7 @@ class UserAdmin(
 
     def get_form(self, request, obj=None, change=False, **kwargs):
         form = super().get_form(request, obj, change, **kwargs)
-        if request.user.is_superuser or request.user.is_office_worker:
+        if self.policy(request).may_manage_records():
             form.base_fields["birthday"].required = False
         return form
 
@@ -1005,8 +996,8 @@ class UserAdmin(
 
     @admin.display(description="Všechna členství")
     def get_membership_actions(self, obj):
-        perms = Permissions(self.request.user, Membership, "backend")
-        memberships = perms.filter_queryset(obj.memberships.all())
+        perms = policy(self.request.user, Membership, "backend")
+        memberships = perms.filter_visible(obj.memberships.all())
         memberships = [
             (
                 membership.category,
@@ -1033,7 +1024,7 @@ class UserAdmin(
 
 @admin.action(description="Prodluž členství")
 def extend_memberships(model_admin, request, queryset):
-    perms = Permissions(request.user, Membership, "backend")
+    perms = policy(request.user, Membership, "backend")
     if not all(perms.has_change_permission(obj.user) for obj in queryset):
         return messages.error(request, "Nemáš právo editovat vybrané uživatele")
 
@@ -1131,8 +1122,8 @@ class MembershipAdminAddForm(forms.ModelForm):
             )
         else:
             # found user, has access?
-            perms = Permissions(self.request.user, User, "backend")
-            queryset = perms.filter_queryset(User.objects.all())
+            perms = policy(self.request.user, User, "backend")
+            queryset = perms.filter_visible(User.objects.all())
             if cleaned_data["user"] not in queryset:
                 if cleaned_data["user"].birthday:
                     if not cleaned_data["birthday"]:
@@ -1177,29 +1168,16 @@ class MembershipAdminAddForm(forms.ModelForm):
         )
 
         cleaned_data["year"] = cleaned_data["year"] or today().year
-        allowed_years = [today().year]
-        if today().month == 1:
-            allowed_years.append(today().year - 1)
-        if cleaned_data["year"] not in allowed_years:
-            if not (
-                self.request.user.is_superuser or self.request.user.is_office_worker
-            ):
-                raise ValidationError(
-                    {"year": "Můžeš přidávat členství jen za tento rok"}
-                )
+        memberships = policy(self.request.user, Membership, "backend")
+        if not memberships.may_add_in_year(cleaned_data["year"]):
+            raise ValidationError({"year": "Můžeš přidávat členství jen za tento rok"})
 
-        if (
-            cleaned_data["administration_unit"]
-            not in self.request.user.administration_units.all()
-        ):
-            if not (
-                self.request.user.is_superuser or self.request.user.is_office_worker
-            ):
-                raise ValidationError(
-                    {
-                        "administration_unit": "Můžeš přidávat členství jen pod své organizační jednotky"
-                    }
-                )
+        if not memberships.may_add_to_unit(cleaned_data["administration_unit"]):
+            raise ValidationError(
+                {
+                    "administration_unit": "Můžeš přidávat členství jen pod své organizační jednotky"
+                }
+            )
 
         return cleaned_data
 
@@ -1250,13 +1228,11 @@ class MembershipAdmin(PermissionMixin, NestedModelAdmin):
 
     @admin.display(description="Akce")
     def get_membership_actions(self, obj):
-        can_change = Permissions(
-            self.request.user, Membership, "backned"
-        ).has_change_permission(obj)
+        can_change = self.policy(self.request).has_change_permission(obj)
         return Membership.get_membership_actions(obj, can_change)
 
     def get_readonly_fields(self, request, obj=None):
-        if request.user.is_superuser:
+        if self.policy(request).may_rewrite_memberships():
             return []
         if obj:
             return ["user", "administration_unit", "year"]

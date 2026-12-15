@@ -174,7 +174,7 @@ class EventAdmin(QuerySearchMixin, PermissionMixin, NestedModelAdmin):
 
     def get_actions(self, request):
         actions = super().get_actions(request)
-        if not (request.user.is_superuser or request.user.is_office_worker):
+        if not self.policy(request).may_manage_archive():
             del actions["mark_as_archived"]
         return actions
 
@@ -277,29 +277,20 @@ class EventAdmin(QuerySearchMixin, PermissionMixin, NestedModelAdmin):
 
     def get_form(self, request, obj=None, change=False, **kwargs):
         form = super().get_form(request, obj, change, **kwargs)
-        user = request.user
+        events = self.policy(request)
 
         class F1(form):
             def clean(_self):
                 super().clean()
-                if not user.is_superuser and not user.is_office_worker:
-                    if not any(
-                        [
-                            any(
-                                au in user.administration_units.all()
-                                for au in _self.cleaned_data.get(
-                                    "administration_units", []
-                                )
-                            ),
-                            _self.cleaned_data.get("main_organizer") == user,
-                            user
-                            in _self.cleaned_data.get("other_organizers", []).all(),
-                        ]
-                    ):
-                        raise ValidationError(
-                            "Akci musíš vytvořit pod svou organizační jednotkou nebo "
-                            "musíš být v organizátorském týmu"
-                        )
+                if not events.may_organize(
+                    _self.cleaned_data.get("administration_units", []),
+                    _self.cleaned_data.get("main_organizer"),
+                    _self.cleaned_data.get("other_organizers", []).all(),
+                ):
+                    raise ValidationError(
+                        "Akci musíš vytvořit pod svou organizační jednotkou nebo "
+                        "musíš být v organizátorském týmu"
+                    )
 
                 return _self.cleaned_data
 

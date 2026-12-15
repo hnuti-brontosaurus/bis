@@ -18,4 +18,6 @@ def core_data_for_everyone(db, monkeypatch):
     """Opens the core MCP data to every account, the personal-data accounts
     included. Production admits none of those yet, so the code that shows
     them personal data inside the core data is otherwise out of reach."""
-    monkeypatch.setattr("bis.mcp_schema.sees_core_data_over_mcp", lambda user: True)
+    from common.access import Access
+
+    monkeypatch.setattr(Access, "sees_core_data", True)

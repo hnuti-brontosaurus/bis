@@ -10,6 +10,7 @@ from api.cookbook.views.cookbook import (
     RecipePhotoViewSet,
     RecipeViewSet,
 )
+from common.policies import policy
 from cookbook.models.recipes import Recipe, RecipePhoto
 from django.conf import settings
 from django.db.models import Max
@@ -104,7 +105,7 @@ class CookbookTools(MCPToolset):
         validate_only: check everything, save nothing.
         """
         user = self.request.user
-        if not user.is_chef:
+        if not policy(user, Recipe, "mcp").may_write():
             return NO_CHEF
         data = _with_orders({"chef_id": user.chef.id, **recipe})
         response = self._call(RecipeViewSet, "post", "create", data, validate_only)
@@ -179,6 +180,7 @@ class CookbookTools(MCPToolset):
             HTTP_HOST=self.request.get_host(),
         )
         force_authenticate(request, user=self.request.user)
+        request.via_mcp = True
         try:
             return viewset.as_view({method: action})(request, **kwargs)
         except _Validated:

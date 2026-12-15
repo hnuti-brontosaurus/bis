@@ -1,4 +1,4 @@
-from bis.permissions import Permissions
+from common.policies import policy
 from rest_framework.permissions import BasePermission
 
 
@@ -7,7 +7,7 @@ class BISPermissions(BasePermission):
         return self.has_object_permission(request, view, None)
 
     def has_object_permission(self, request, view, obj):
-        perms = Permissions(request.user, view.serializer_class.Meta.model, "frontend")
+        perms = policy(request.user, view.serializer_class.Meta.model, "frontend")
 
         if view.action in ["retrieve", "list", "for_map"]:
             return perms.has_view_permission(obj)

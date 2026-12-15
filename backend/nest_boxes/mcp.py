@@ -205,6 +205,7 @@ class NestBoxTools(MCPToolset):
             method, "/mcp", json.dumps(data), content_type="application/json"
         )
         force_authenticate(request, self.request.user)
+        request.via_mcp = True
         view = viewset.as_view({method: action})
         try:
             with transaction.atomic():

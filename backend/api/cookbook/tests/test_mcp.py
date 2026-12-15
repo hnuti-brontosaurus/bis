@@ -6,8 +6,10 @@ import base64
 import pytest
 from bis.tests.test_mcp_datasets import every_field
 from bis.tests.test_mcp_visibility import make_bot
+from common.policies import policy
+from cookbook.models.cart import Cart
 from cookbook.models.ingredients import Ingredient
-from cookbook.models.recipes import Recipe, RecipeComment, RecipePhoto
+from cookbook.models.recipes import Recipe, RecipeComment, RecipeNote, RecipePhoto
 from django.test import RequestFactory
 from graphql import get_named_type
 from strawberry.utils.str_converters import to_camel_case
@@ -151,10 +153,10 @@ def test_private_comment_reaches_only_writer_author_and_editors(
 def test_hidden_authors_stay_hidden(
     run, monkeypatch, public_recipe, chef_user, other_chef_user
 ):
-    from api.cookbook import permissions
+    from cookbook import policies
 
     monkeypatch.setitem(
-        permissions.HIDDEN_AUTHORS, other_chef_user.email, [chef_user.email]
+        policies.HIDDEN_AUTHORS, other_chef_user.email, [chef_user.email]
     )
 
     assert _recipe_ids(run, other_chef_user) == set()
@@ -178,6 +180,15 @@ def test_filters_cannot_reach_hidden_rows(schema, public_recipe, chef_user, filt
     )
 
     assert "is not exposed" in result.errors[0].message
+
+
+def test_bot_sees_no_one_elses_notes_or_cart(recipe, other_chef_user):
+    RecipeNote.objects.create(recipe=recipe, user=other_chef_user, note="<p>x</p>")
+    Cart.objects.create(user=other_chef_user)
+    bot = make_bot("bot@example.com")
+
+    assert not policy(bot, RecipeNote, "mcp").filter_visible().exists()
+    assert not policy(bot, Cart, "mcp").filter_visible().exists()
 
 
 def test_chef_email_is_personal(schema, recipe):

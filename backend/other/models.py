@@ -8,12 +8,12 @@ from administration_units.models import AdministrationUnit
 from bis.helpers import AgeStats
 from bis.models import User
 from categories.models import RoleCategory
+from common.policies import policy
 from dateutil.utils import today
 from django.conf import settings
 from django.contrib.gis.db import models as m
 from django.core.files import File
-from django.db.models import CASCADE, PROTECT, Index, Q, UniqueConstraint
-from django.utils import timezone
+from django.db.models import CASCADE, PROTECT, Index, UniqueConstraint
 from donations.models import Donation
 from tinymce.models import HTMLField
 from translation.translate import translate_model
@@ -61,16 +61,6 @@ class Announcement(m.Model):
     def __str__(self):
         return f"[{self.severity}] {self.text[:50]}"
 
-    @classmethod
-    def get_current_for_user(cls, user):
-        current_time = timezone.now()
-        queryset = cls.objects.filter(start__lte=current_time, end__gte=current_time)
-        if user.is_authenticated:
-            return queryset.filter(
-                Q(for_roles__isnull=True) | Q(for_roles__in=user.roles.all())
-            ).distinct()
-        return queryset.filter(for_roles__isnull=True)
-
 
 @translate_model
 class DuplicateUser(m.Model):
@@ -87,18 +77,6 @@ class DuplicateUser(m.Model):
             return
 
         super().save(force_insert, force_update, using, update_fields)
-
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        visible_users = User.filter_queryset(User.objects.all(), perm)
-        return queryset.filter(user__in=visible_users, other__in=visible_users)
-
-    def can_be_merged_by(self, user):
-        if user.is_superuser:
-            return True
-        if user.is_office_worker:
-            return not (self.user.is_superuser or self.other.is_superuser)
-        return False
 
     def __str__(self):
         return "Duplicita"
@@ -132,12 +110,7 @@ class DashboardItem(m.Model):
 
     @classmethod
     def get_items_for_user(cls, user):
-        upcoming = DashboardItem.objects.filter(date__gte=today().date())
-        dashboard_items = list(
-            upcoming.filter(
-                Q(for_roles__isnull=True) | Q(for_roles__in=user.roles.all())
-            ).distinct()
-        )
+        dashboard_items = list(policy(user, DashboardItem, "frontend").filter_visible())
 
         for application in user.applications.filter(
             event_registration__event__start__gte=today(),

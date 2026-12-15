@@ -124,8 +124,6 @@ class GamebookTools(MCPToolset):
         return self._run(self._remove_file, file_id)
 
     def _run(self, action, *args):
-        if not self.request.user.is_authenticated:
-            return "Error: sign in to write to the game book."
         try:
             return action(*args)
         except GamebookError as error:
@@ -147,6 +145,7 @@ class GamebookTools(MCPToolset):
             "/mcp", data, format="multipart" if "file" in data else "json"
         )
         force_authenticate(request, self.request.user)
+        request.via_mcp = True
         with transaction.atomic():
             response = viewset.as_view({method: action})(request, **kwargs)
             if validate_only or response.status_code >= 400:

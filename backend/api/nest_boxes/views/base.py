@@ -1,9 +1,9 @@
+from common.policies import policy_of
 from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Max, ProtectedError, Q
 from nest_boxes.checks import BatchClosed
-from nest_boxes.models import HelpArticle, NestBox
-from nest_boxes.permissions import can_manage, is_manager, manages_all
+from nest_boxes.models import Area, HelpArticle, NestBox
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.permissions import SAFE_METHODS, BasePermission
@@ -33,16 +33,18 @@ class NestBoxAPIMixin:
 
 class IsManager(BasePermission):
     def has_permission(self, request, view):
-        return is_manager(request.user)
+        return policy_of(request, Area).has_add_permission()
 
 
 class IsBudkarOrReadOnly(BasePermission):
     def has_permission(self, request, view):
-        return request.method in SAFE_METHODS or manages_all(request.user)
+        if request.method in SAFE_METHODS:
+            return True
+        return policy_of(request, HelpArticle).has_change_permission()
 
 
-def require_manage(user, area):
-    if not can_manage(user, area):
+def require_manage(request, area):
+    if not policy_of(request, Area).has_change_permission(area):
         raise PermissionDenied
 
 

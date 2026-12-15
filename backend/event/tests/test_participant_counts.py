@@ -186,7 +186,7 @@ def test_counts_match_the_python_implementation(
 
     request = RequestFactory().get("/admin/bis/event/")
     request.user = people[0]
-    request.user.can_see_all = True
+    request.user.is_office_worker = True
     request._is_changelist = True
     event_admin = site._registry[Event]
     row = event_admin.get_queryset(request).get(pk=event.pk)
@@ -205,7 +205,7 @@ def test_admin_shows_nothing_for_an_event_without_record(make_event, people):
     event = make_event()
     request = RequestFactory().get("/admin/bis/event/")
     request.user = people[0]
-    request.user.can_see_all = True
+    request.user.is_office_worker = True
     request._is_changelist = True
     event_admin = site._registry[Event]
 

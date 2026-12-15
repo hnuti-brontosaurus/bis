@@ -2,7 +2,6 @@ import base64
 
 import pytest
 from django.conf import settings
-from django.contrib.auth.models import AnonymousUser
 from django.test import RequestFactory
 from gamebook.mcp import GamebookTools
 from gamebook.models import Game, GameFile
@@ -49,7 +48,7 @@ def game_data(db):
 
 def tools_for(user):
     request = RequestFactory().post("/mcp")
-    request.user = user or AnonymousUser()
+    request.user = user
     return GamebookTools(request=request)
 
 
@@ -80,13 +79,6 @@ def test_validate_only_saves_nothing(other_user, game_data):
     result = tools_for(other_user).gamebook_create_game(game_data, validate_only=True)
 
     assert result == "Valid, nothing saved."
-    assert not Game.objects.exists()
-
-
-def test_signed_out_cannot_write(db, game_data):
-    result = tools_for(None).gamebook_create_game(game_data)
-
-    assert result == "Error: sign in to write to the game book."
     assert not Game.objects.exists()
 
 

@@ -2,11 +2,13 @@ import requests
 from api.cookbook.serializers import ChefSerializer
 from api.helpers import parse_request_data
 from bis.models import User
+from common.policies import policy, source_of
+from cookbook.models.recipes import Recipe
 from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from drf_spectacular.utils import extend_schema
-from gamebook.permissions import is_editor as is_gamebook_editor
+from gamebook.models import Game
 from login_code.models import cookbook_login_throttle
 from rest_framework.decorators import api_view
 from rest_framework.exceptions import AuthenticationFailed, ValidationError
@@ -15,12 +17,13 @@ from rest_framework.response import Response
 from rest_framework.serializers import Serializer
 
 
-def get_user_data(user):
+def get_user_data(request, user):
+    recipes = policy(user, Recipe, source_of(request))
     data = {
         "is_authenticated": user.is_authenticated,
-        "is_chef": user.is_authenticated and user.is_chef,
-        "is_editor": user.is_authenticated and user.is_editor,
-        "is_gamebook_editor": is_gamebook_editor(user),
+        "is_chef": recipes.may_write(),
+        "is_editor": recipes.may_edit_all(),
+        "is_gamebook_editor": policy(user, Game, source_of(request)).may_edit_all(),
         "user": {},
         "chef": {},
     }
@@ -41,7 +44,7 @@ def get_user_data(user):
 
 @api_view(["get"])
 def whoami(request):
-    return get_user_data(request.user)
+    return get_user_data(request, request.user)
 
 
 class CheckEmailSerializer(Serializer):
@@ -100,7 +103,7 @@ def register(request, data):
     )
     user.set_password(data["password"])
     user.save()
-    return get_user_data(user)
+    return get_user_data(request, user)
 
 
 class LoginSerializer(Serializer):
@@ -123,4 +126,4 @@ def login(request, data):
             cookbook_login_throttle.add(user.email)
             raise AuthenticationFailed()
 
-    return get_user_data(user)
+    return get_user_data(request, user)

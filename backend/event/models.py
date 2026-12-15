@@ -4,9 +4,7 @@ from uuid import uuid4
 from administration_units.models import AdministrationUnit
 from bis.helpers import (
     SearchMixin,
-    filter_queryset_with_multiple_or_queries,
     is_validation_paused,
-    permission_cache,
     update_roles,
 )
 from bis.models import Location, Qualification, User
@@ -50,14 +48,6 @@ from translation.translate import translate_model
 class EventDraft(m.Model):
     owner = m.ForeignKey(User, related_name="event_drafts", on_delete=CASCADE)
     data = m.JSONField()
-
-    @permission_cache
-    def has_edit_permission(self, user):
-        return user == self.owner
-
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        return queryset.filter(owner=perm.user)
 
 
 @translate_model
@@ -158,43 +148,6 @@ class Event(SearchMixin, m.Model):
     def get_date(self):
         return get_date_range(self.start, self.end)
 
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        if perm.source == "backend":
-            if perm.user.is_education_member:
-                return queryset
-
-            return queryset.filter(administration_units__board_members=perm.user)
-
-        queries = [
-            # ucast na akci
-            Q(record__participants=perm.user),
-            # prihlaseni na akci
-            Q(registration__applications__user=perm.user),
-        ]
-
-        if perm.user.is_organizer:
-            queries += [
-                # kde jsem byl org
-                Q(other_organizers=perm.user),
-            ]
-
-        if perm.user.is_board_member:
-            queries += [
-                # pod mym clankem
-                Q(administration_units__board_members=perm.user)
-            ]
-        return filter_queryset_with_multiple_or_queries(queryset, queries)
-
-    @permission_cache
-    def has_edit_permission(self, user, ignore_archived=False):
-        if self.is_archived and not ignore_archived:
-            return False
-        return (
-            user in self.other_organizers.all()
-            or self.administration_units.filter(board_members=user).exists()
-        )
-
 
 @translate_model
 class EventFinance(m.Model):
@@ -215,9 +168,6 @@ class EventFinance(m.Model):
     def __str__(self):
         return f"Finance k akci {self.event}"
 
-    def has_edit_permission(self, user):
-        return self.event.has_edit_permission(user)
-
 
 @translate_model
 class EventFinanceReceipt(m.Model):
@@ -229,15 +179,6 @@ class EventFinanceReceipt(m.Model):
 
     def __str__(self):
         return basename(self.receipt.name)
-
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        events = Event.filter_queryset(Event.objects.all(), perm)
-        return queryset.filter(finance__event__in=events)
-
-    @permission_cache
-    def has_edit_permission(self, user):
-        return self.finance.has_edit_permission(user)
 
 
 @translate_model
@@ -304,9 +245,6 @@ class EventPropagation(m.Model):
     def __str__(self):
         return f"Propagace k akci {self.event}"
 
-    def has_edit_permission(self, user):
-        return self.event.has_edit_permission(user)
-
 
 @translate_model
 class VIPEventPropagation(m.Model):
@@ -338,9 +276,6 @@ class EventRegistration(m.Model):
 
     def __str__(self):
         return f"Přihlášení k akci {self.event}"
-
-    def has_edit_permission(self, user):
-        return self.event.has_edit_permission(user)
 
 
 def turns_27(birthday):
@@ -388,9 +323,6 @@ class EventRecord(m.Model):
         if self.attendance_list_type is None and self.event.group.slug != "other":
             self.attendance_list_type = self.AttendanceListType.FULL_LIST
         super().save(*args, **kwargs)
-
-    def has_edit_permission(self, user):
-        return self.event.has_edit_permission(user)
 
     @classmethod
     def participant_counts(cls):
@@ -499,14 +431,6 @@ class EventPropagationImage(m.Model):
     def __str__(self):
         return basename(self.image.name)
 
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        events = Event.filter_queryset(Event.objects.all(), perm)
-        return queryset.filter(propagation__event__in=events)
-
-    def has_edit_permission(self, user):
-        return self.propagation.has_edit_permission(user)
-
 
 @translate_model
 class EventAttendanceListPage(m.Model):
@@ -521,14 +445,6 @@ class EventAttendanceListPage(m.Model):
 
     def __str__(self):
         return basename(self.page.name)
-
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        events = Event.filter_queryset(Event.objects.all(), perm)
-        return queryset.filter(record__event__in=events)
-
-    def has_edit_permission(self, user):
-        return self.record.has_edit_permission(user)
 
 
 @translate_model
@@ -548,11 +464,3 @@ class EventPhoto(m.Model):
 
     def __str__(self):
         return basename(self.photo.name)
-
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        events = Event.filter_queryset(Event.objects.all(), perm)
-        return queryset.filter(record__event__in=events)
-
-    def has_edit_permission(self, user):
-        return self.record.has_edit_permission(user)

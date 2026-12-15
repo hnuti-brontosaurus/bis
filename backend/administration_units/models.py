@@ -1,7 +1,6 @@
 from bis.helpers import (
     SearchMixin,
     is_validation_paused,
-    permission_cache,
     update_roles,
 )
 from categories.models import AdministrationUnitCategory
@@ -123,10 +122,6 @@ class AdministrationUnit(SearchMixin, m.Model):
         for sub_unit in self.sub_units.all():
             sub_unit.record_history(date)
 
-    @permission_cache
-    def has_edit_permission(self, user):
-        return user in self.board_members.all()
-
     @display(description="Je aktivní", boolean=True)
     def is_active(self):
         return self.existed_till is None
@@ -201,10 +196,6 @@ class AdministrationSubUnit(m.Model):
             record_history(self._history, date, user, "Oddílový vedoucí")
 
         AdministrationSubUnit.objects.bulk_update([self], ["_history"])
-
-    @permission_cache
-    def has_edit_permission(self, user):
-        return self.administration_unit.has_edit_permission(user)
 
 
 @translate_model

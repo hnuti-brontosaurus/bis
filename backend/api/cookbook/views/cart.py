@@ -1,7 +1,7 @@
 from api.cookbook.serializers import CartSerializer
+from api.permissions import allowed_by
 from cookbook.models.cart import Cart
 from rest_framework import mixins, viewsets
-from rest_framework.permissions import IsAuthenticated
 
 
 class CartViewSet(
@@ -13,8 +13,8 @@ class CartViewSet(
     own cart, auto-creating it on first access.
     """
 
+    permission_classes = [allowed_by(Cart, "has_add_permission")]
     serializer_class = CartSerializer
-    permission_classes = [IsAuthenticated]
     queryset = Cart.objects.all()
     http_method_names = ["get", "patch", "options", "head"]
 

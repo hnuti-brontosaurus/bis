@@ -2,17 +2,16 @@
 
 Import it only through `bis.mcp_schema`, see the note there.
 
-Rows follow the cookbook's own rules, `CookbookAccessPermission.filter_visible`,
-not BIS roles. A relation that can reach a row the account may not see (a
-chef's recipes, a copy's original, a recipe's comments) is a resolver over
-`filter_visible`, which also keeps it out of filters and aggregate paths: a
-filter through it would reveal the hidden rows.
+Rows follow the cookbook's policies, not BIS roles. A relation that can reach
+a row the account may not see (a chef's recipes, a copy's original, a
+recipe's comments) is a resolver over the visible rows, which also keeps it
+out of filters and aggregate paths: a filter through it would reveal the
+hidden rows.
 """
 
 import strawberry
 import strawberry_django
-from api.cookbook.permissions import CookbookAccessPermission
-from bis.mcp_schema import UserType, _media_url, list_rows, personal
+from bis.mcp_schema import UserType, _media_url, access, list_rows
 from cookbook.models.chefs import Chef
 from cookbook.models.ingredients import Ingredient
 from cookbook.models.recipes import (
@@ -41,7 +40,7 @@ PER_SERVING = (
 
 
 def _visible(info, queryset):
-    return CookbookAccessPermission.filter_visible(info.context["request"], queryset)
+    return access(info).filter_visible(queryset.model, queryset)
 
 
 def _photo_urls(root) -> list[str]:
@@ -107,7 +106,7 @@ class IngredientType:
 
 @strawberry_django.type(Chef, fields=["id", "name", "is_editor"])
 class ChefType:
-    email: auto = personal()
+    email: auto
     user: UserType
 
     @strawberry_django.field(only=["photo"])
@@ -199,7 +198,6 @@ class RecipeType:
 
 
 DATASETS = {"recipes": Recipe, "ingredients": Ingredient, "chefs": Chef}
-VISIBILITY = dict.fromkeys(DATASETS.values(), CookbookAccessPermission.filter_visible)
 
 # Write tool field -> the category model whose ids it takes.
 CATEGORY_FIELDS = {

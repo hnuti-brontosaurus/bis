@@ -13,9 +13,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 from bis import logs as log_files
 from bis.background import closes_db_connection
-from bis.mcp_access import reads_logs_over_mcp
 from bis.mcp_instructions import instructions_for
 from bis.models import User
+from common.access import Access
 from django.conf import settings
 from django.utils.text import get_valid_filename
 from mcp_server import MCPToolset
@@ -167,7 +167,7 @@ class BISTools(MCPToolset):
         Returns:
             A list of records, or of groups with their `count`.
         """
-        if not reads_logs_over_mcp(self.request.user):
+        if not Access(self.request.user).reads_logs:
             return "Error: logs are available to superusers and bots only."
 
         parameters = {
@@ -195,7 +195,7 @@ class BISTools(MCPToolset):
 
     def _export_recipient(self, export_to):
         user = self.request.user
-        if not user.is_bot:
+        if not Access(user).names_export_recipient:
             if export_to:
                 return None, "Error: export_to is only for the bot accounts."
             if not user.email:
@@ -205,7 +205,7 @@ class BISTools(MCPToolset):
         if not export_to:
             return None, "Error: the bot has to name the recipient in export_to."
         recipient = User.get(email=export_to)
-        if not recipient or recipient.is_bot or not recipient.can_see_all:
+        if not recipient or not Access.receives_exports(recipient):
             return (
                 None,
                 "Error: export_to must belong to a person who can see all data.",

@@ -5,11 +5,13 @@ can, from the same functions that enforce it, so the text cannot promise
 what the server then refuses.
 """
 
-from bis.mcp_access import reads_logs_over_mcp, sees_core_data_over_mcp
 from bis.mcp_roots import root_index, root_names, root_type
 from bis.mcp_schema import CORE_DATASETS, NEST_BOXES_DATASETS, TYPE_MODELS, schema
-from gamebook.permissions import is_editor as is_gamebook_editor
-from nest_boxes.permissions import managed_units, manages_all
+from common.access import Access
+from common.policies import policy
+from cookbook.models.recipes import Recipe
+from gamebook.models import Game
+from nest_boxes.models import Area
 
 GENERAL = """\
 BIS (Brontosaurus Information System) MCP server: the game book (sborník her), \
@@ -36,58 +38,63 @@ email of a person who can see all data."""
 
 def _roles(user):
     roles = list(user.roles.order_by("name").values_list("name", flat=True))
+    recipes = policy(user, Recipe, "mcp")
     if user.is_bot:
         roles.append("bot")
-    if user.is_chef:
-        roles.append("kuchař, editor kuchařky" if user.chef.is_editor else "kuchař")
-    if user.sees_personal_data_over_mcp:
+    if recipes.may_write():
+        roles.append("kuchař, editor kuchařky" if recipes.may_edit_all() else "kuchař")
+    if Access(user).sees_personal_data:
         roles.append("may see personal data")
     return ", ".join(roles) or "none"
 
 
 def _nest_boxes(user):
-    if manages_all(user):
+    areas = policy(user, Area, "mcp")
+    if areas.sees_all_rows():
         return True, "every area"
-    units = list(managed_units(user).order_by("name").values_list("name", flat=True))
+    units = areas.managed_units().order_by("name").values_list("name", flat=True)
     return bool(units), ", ".join(units) or "none"
 
 
 def _capabilities(user):
     managing, areas = _nest_boxes(user)
+    access = Access(user)
+    games = policy(user, Game, "mcp")
+    recipes = policy(user, Recipe, "mcp")
     return [
         (
-            sees_core_data_over_mcp(user),
+            access.sees_core_data,
             "Core BIS data (events, people, memberships, donors, units, "
             "locations, opportunities): bots and a few named accounts without "
             "personal data, until the data processing agreements are in place.",
         ),
         (
-            user.sees_personal_data_over_mcp,
+            access.sees_personal_data,
             "Personal data of people (names, emails, phones, birthdays, addresses, "
             "notes): accounts a superuser allowed, for an LLM provider with a data "
             "processing agreement.",
         ),
-        (reads_logs_over_mcp(user), "Application logs (`logs`): superusers and bots."),
+        (access.reads_logs, "Application logs (`logs`): superusers and bots."),
         (
-            True,
+            games.has_add_permission(),
             "Read public games, create games (private until published), edit "
             "and publish your own: everyone signed in.",
         ),
         (
-            is_gamebook_editor(user),
+            games.may_edit_all(),
             "See, edit and publish every game: game book editors, superusers and bots.",
         ),
         (
-            True,
+            recipes.has_view_permission(),
             "Read public recipes, ingredients and chefs: everyone signed in.",
         ),
         (
-            user.is_chef,
+            recipes.may_write(),
             "Create recipes (private until published) and ingredients, edit your "
             "own recipes: chefs, with a chef profile made at /kucharka/ucet/.",
         ),
         (
-            user.is_editor,
+            recipes.may_edit_all(),
             "See, edit and publish every recipe: cookbook editors and bots.",
         ),
         (True, "Public nest box statistics: everyone."),
@@ -108,7 +115,7 @@ def _root_model(name):
 def _roots(user):
     """The roots this account gets rows from, and what is left out and why."""
     hidden = {}
-    if not sees_core_data_over_mcp(user):
+    if not Access(user).sees_core_data:
         hidden["core BIS"] = set(CORE_DATASETS.values())
     if not _nest_boxes(user)[0]:
         hidden["nest box list"] = set(NEST_BOXES_DATASETS.values())
@@ -123,7 +130,7 @@ def _roots(user):
 
 
 def instructions_for(user):
-    core = sees_core_data_over_mcp(user)
+    core = Access(user).sees_core_data
     capabilities = "\n".join(
         f"- [{'yes' if allowed else 'no'}] {text}"
         for allowed, text in _capabilities(user)

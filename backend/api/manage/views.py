@@ -1,17 +1,12 @@
+from api.permissions import allowed_by
 from django.shortcuts import get_object_or_404
 from event.models import Event, EventPhoto, EventPropagationImage
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 
 
-class IsSuperuser(BasePermission):
-    def has_permission(self, request, view):
-        return bool(request.user and request.user.is_superuser)
-
-
 @api_view(["post"])
-@permission_classes([IsSuperuser])
+@permission_classes([allowed_by(Event, "may_resize_photos")])
 def resize_event_photos(request, event_id, size):
     event = get_object_or_404(Event, id=event_id)
 

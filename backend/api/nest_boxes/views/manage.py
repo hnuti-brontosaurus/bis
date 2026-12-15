@@ -28,6 +28,7 @@ from api.nest_boxes.views.base import (
     box_queryset,
     require_manage,
 )
+from common.policies import policy_of
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Count, OuterRef, Prefetch, Q, Subquery
@@ -53,9 +54,8 @@ from nest_boxes.checks import (
     enter_check,
 )
 from nest_boxes.gpx import apply_import, export_gpx, import_rows, parse_gpx
-from nest_boxes.models import Batch, Check, CheckPhoto, NestBox
+from nest_boxes.models import Area, Batch, Check, CheckPhoto, NestBox
 from nest_boxes.outlines import area_outlines
-from nest_boxes.permissions import manageable_areas, managed_units
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -70,7 +70,7 @@ class ManagerViewSet(NestBoxAPIMixin, viewsets.ModelViewSet):
     permission_classes = [IsManager]
 
     def areas(self):
-        return manageable_areas(self.request.user)
+        return policy_of(self.request, Area).filter_visible()
 
 
 class AreaViewSet(ManagerViewSet):
@@ -90,7 +90,8 @@ class AreaViewSet(ManagerViewSet):
 
     def require_unit(self, serializer):
         unit = serializer.validated_data.get("administration_unit")
-        if unit and not managed_units(self.request.user).filter(pk=unit.pk).exists():
+        units = policy_of(self.request, Area).managed_units()
+        if unit and not units.filter(pk=unit.pk).exists():
             raise PermissionDenied
 
     def perform_create(self, serializer):
@@ -192,7 +193,7 @@ class BoxViewSet(ManagerViewSet):
         serializer.is_valid(raise_exception=True)
         values = dict(serializer.validated_data)
         batch = values.pop("batch", None)
-        require_manage(request.user, values["area"])
+        require_manage(request, values["area"])
         if batch and batch.area != values["area"]:
             raise ValidationError({"batch_id": "Obchůzka patří k jiné oblasti."})
         box = create_box(values, request.user, localdate())
@@ -206,7 +207,7 @@ class BoxViewSet(ManagerViewSet):
         )
         serializer.is_valid(raise_exception=True)
         if "area" in serializer.validated_data:
-            require_manage(request.user, serializer.validated_data["area"])
+            require_manage(request, serializer.validated_data["area"])
         update_box(
             serializer.instance, serializer.validated_data, request.user, localdate()
         )
@@ -228,7 +229,7 @@ class BoxViewSet(ManagerViewSet):
         serializer = MoveBoxesSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         area = serializer.validated_data["area"]
-        require_manage(request.user, area)
+        require_manage(request, area)
         ids = set(serializer.validated_data["box_ids"])
         boxes = list(self.get_queryset().filter(pk__in=ids))
         if len(boxes) != len(ids):
@@ -273,7 +274,7 @@ class BoxViewSet(ManagerViewSet):
         serializer = BoxWarningsQuerySerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        require_manage(request.user, data["area"])
+        require_manage(request, data["area"])
         return Response(
             warnings_data(
                 data["area"],
@@ -309,7 +310,7 @@ class CheckViewSet(ManagerViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         check, occupants = serializer.build()
-        require_manage(request.user, check.box.area)
+        require_manage(request, check.box.area)
         if check.batch and check.batch.area_id != check.box.area_id:
             raise ValidationError({"batch_id": "Obchůzka patří k jiné oblasti."})
         if check.made_at is None:
@@ -348,13 +349,11 @@ class CheckPhotoViewSet(
 
     def get_queryset(self):
         return CheckPhoto.objects.filter(
-            box_check__box__area__in=manageable_areas(self.request.user)
+            box_check__box__area__in=policy_of(self.request, Area).filter_visible()
         )
 
     def perform_create(self, serializer):
-        require_manage(
-            self.request.user, serializer.validated_data["box_check"].box.area
-        )
+        require_manage(self.request, serializer.validated_data["box_check"].box.area)
         serializer.save()
 
 
@@ -399,7 +398,7 @@ class BatchViewSet(ManagerViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         area = serializer.validated_data["area"]
-        require_manage(request.user, area)
+        require_manage(request, area)
         boxes = serializer.validated_data.get("boxes")
         if boxes is None:
             serializer.validated_data["boxes"] = list(

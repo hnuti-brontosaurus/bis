@@ -3,7 +3,7 @@
 Import it only through `bis.mcp_schema`, see the note there.
 
 Box locations are not public, so the list roots show only the areas the
-account manages (`nest_boxes.permissions`); a bot manages every area. The
+account manages (`nest_boxes.policies`); a bot manages every area. The
 statistics roots are the public figures of /budky/statistiky/, for everyone.
 
 A box moved to another area keeps its past batches and their checks, so the
@@ -25,8 +25,8 @@ from bis.mcp_schema import (
     UserType,
     _category_type,
     _media_url,
+    _permitted,
     list_rows,
-    personal,
 )
 from categories.models import (
     NestBoxEndReason,
@@ -36,7 +36,6 @@ from categories.models import (
 from categories.models import NestBoxType as NestBoxKind
 from django.db.models import Prefetch
 from nest_boxes.models import Area, Batch, Check, CheckPhoto, NestBox, NestBoxHistory
-from nest_boxes.permissions import manageable_areas
 from nest_boxes.statistics import (
     default_season,
     season_statistics,
@@ -46,21 +45,8 @@ from strawberry import auto
 from strawberry.scalars import JSON
 from strawberry_django.optimizer import optimize
 
-
-def _areas(request, queryset):
-    return queryset.filter(pk__in=manageable_areas(request.user))
-
-
-def _boxes(request, queryset):
-    return queryset.with_season_state().filter(area__in=manageable_areas(request.user))
-
-
-def _checks(request, queryset):
-    return queryset.filter(box__area__in=manageable_areas(request.user))
-
-
-def _batches(request, queryset):
-    return queryset.filter(area__in=manageable_areas(request.user))
+# Each box's state this season, which the type's fields read.
+ANNOTATIONS = {NestBox: lambda rows: rows.with_season_state()}
 
 
 TypeIds = Annotated[
@@ -76,14 +62,13 @@ DATASETS = {
     "nest_box_checks": Check,
     "nest_box_batches": Batch,
 }
-VISIBILITY = {Area: _areas, NestBox: _boxes, Check: _checks, Batch: _batches}
 
 
 def _visible(name, model):
     """Prefetches the visible rows of a relation to `visible_<name>`."""
 
     def prefetch(info):
-        queryset = VISIBILITY[model](info.context["request"], model.objects.all())
+        queryset = _permitted(info, model)
         return Prefetch(
             name, queryset=optimize(queryset, info), to_attr=f"visible_{name}"
         )
@@ -144,7 +129,7 @@ class BoxType:
     def get_queryset(cls, queryset, info, **kwargs):
         # A nested list starts from the base manager, which lacks the
         # season state annotations
-        return _boxes(info.context["request"], NestBox.objects.all())
+        return _permitted(info, NestBox)
 
     @strawberry_django.field(only=["location"])
     def latitude(self) -> float:
@@ -209,8 +194,8 @@ class CheckPhotoType:
     ],
 )
 class CheckType:
-    volunteer_nickname: auto = personal()
-    volunteer_email: auto = personal()
+    volunteer_nickname: auto
+    volunteer_email: auto
     box: BoxType
     entered_by: UserType | None
     confirmed_by: UserType | None

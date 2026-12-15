@@ -28,10 +28,11 @@ from api.frontend.serializers import (
     UserSerializer,
 )
 from api.helpers import LightPagination, parse_request_data
+from api.permissions import allowed_by
 from bis.drive import get_or_create_shared_folder_url
 from bis.helpers import filter_queryset_with_multiple_or_queries
 from bis.models import Location, User
-from bis.permissions import Permissions
+from common.policies import policy, policy_of
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Q
@@ -91,10 +92,8 @@ class PermissionViewSetBase(ModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset()
-        perms = Permissions(
-            self.request.user, self.serializer_class.Meta.model, "frontend"
-        )
-        return perms.filter_queryset(queryset)
+        perms = policy(self.request.user, self.serializer_class.Meta.model, "frontend")
+        return perms.filter_visible(queryset)
 
 
 class UserViewSet(PermissionViewSetBase):
@@ -131,7 +130,7 @@ class UserViewSet(PermissionViewSetBase):
 
 def get_editable_event(user, event_id):
     event = get_object_or_404(Event, pk=event_id)
-    if not Permissions(user, Event, "frontend").has_change_permission(event):
+    if not policy(user, Event, "frontend").has_change_permission(event):
         raise PermissionDenied()
     return event
 
@@ -151,7 +150,7 @@ class ParticipantsViewSet(UserViewSet):
         return super().get_serializer_class()
 
     def get_queryset(self):
-        # Simple-list participants are filtered out of User.filter_queryset
+        # Simple-list participants are filtered out of UserPolicy.visible
         # so they don't leak into the global User list; access is gated by
         # the event-edit check in initial() instead.
         if self._is_simple_list_event:
@@ -302,7 +301,7 @@ class AnnouncementViewSet(ListModelMixin, GenericViewSet):
     serializer_class = AnnouncementSerializer
 
     def get_queryset(self):
-        return Announcement.get_current_for_user(self.request.user)
+        return policy_of(self.request, Announcement).filter_visible()
 
 
 class LocationViewSet(PermissionViewSetBase):
@@ -450,7 +449,7 @@ class EventFeedbackViewSet(PermissionViewSetBase):
 
 class UserSearchViewSet(ListModelMixin, GenericViewSet):
     lookup_field = "id"
-    permission_classes = [IsAuthenticated]
+    permission_classes = [allowed_by(User, "may_search")]
     search_fields = User.get_search_fields()
     serializer_class = UserSearchSerializer
     queryset = User.objects.select_related(
@@ -470,7 +469,7 @@ class UserSearchViewSet(ListModelMixin, GenericViewSet):
     },
 )
 @api_view(["get"])
-@permission_classes([IsAuthenticated])
+@permission_classes([allowed_by(User, "may_search")])
 @parse_request_data(GetUnknownUserRequestSerializer, "query_params")
 def get_unknown_user(request, data):
     key = f"{data['first_name']}_{data['last_name']}_{request.user.id}"
@@ -498,7 +497,7 @@ def get_unknown_user(request, data):
 def get_attendance_list(request, data, event_id):
     event = get_object_or_404(Event, id=event_id)
     events = Event.objects.filter(id=event_id)
-    if not Permissions(request.user, Event, "frontend").filter_queryset(events):
+    if not policy(request.user, Event, "frontend").filter_visible(events):
         return HttpResponseForbidden()
     return export.get_attendance_list(event, data["formatting"])
 
@@ -517,7 +516,7 @@ def get_attendance_list(request, data, event_id):
 def get_participants_list(request, data, event_id):
     event = get_object_or_404(Event, id=event_id)
     events = Event.objects.filter(id=event_id)
-    if not Permissions(request.user, Event, "frontend").filter_queryset(events):
+    if not policy(request.user, Event, "frontend").filter_visible(events):
         return HttpResponseForbidden()
 
     return export.get_attendance_list(event, data["formatting"], True)
@@ -535,7 +534,7 @@ def get_participants_list(request, data, event_id):
 def get_feedbacks(request, event_id):
     event = get_object_or_404(Event, id=event_id)
     events = Event.objects.filter(id=event_id)
-    if not Permissions(request.user, Event, "frontend").filter_queryset(events):
+    if not policy(request.user, Event, "frontend").filter_visible(events):
         return HttpResponseForbidden()
 
     feedbacks = EventFeedback.objects.filter(event=event)
@@ -554,7 +553,7 @@ def get_feedbacks(request, event_id):
 def export_files(request, event_id):
     event = get_object_or_404(Event, id=event_id)
     events = Event.objects.filter(id=event_id)
-    if not Permissions(request.user, Event, "frontend").filter_queryset(events):
+    if not policy(request.user, Event, "frontend").filter_visible(events):
         return HttpResponseForbidden()
 
     return export.export_files(event)
@@ -592,8 +591,8 @@ def export_users(request):
     emails = [email for email in emails if "@" in email]
     queries = [Q(all_emails__email__in=emails), Q(id__in=ids)]
     queryset = filter_queryset_with_multiple_or_queries(User.objects.all(), queries)
-    perms = Permissions(request.user, User, "backend")
-    queryset = perms.filter_queryset(queryset)
+    perms = policy(request.user, User, "backend")
+    queryset = perms.filter_visible(queryset)
     return export.export_to_xlsx_response(queryset, "Uživatelé")
 
 
@@ -605,7 +604,7 @@ def export_users(request):
     },
 )
 @api_view(["get"])
-@permission_classes([IsAuthenticated])
+@permission_classes([allowed_by(User, "may_search")])
 @parse_request_data(GetUserByEmailRequestSerializer, "query_params")
 def get_unknown_user_by_email(request, data):
     users = User.objects.filter(all_emails__email__startswith=data["email"])

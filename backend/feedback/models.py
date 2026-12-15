@@ -23,14 +23,6 @@ class EventFeedback(m.Model):
     def __str__(self):
         return "Zpětná vazba k akci"
 
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        events = Event.filter_queryset(Event.objects.all(), perm)
-        return queryset.filter(event__in=events)
-
-    def has_edit_permission(self, user):
-        return self.event.has_edit_permission(user)
-
 
 @translate_model
 class FeedbackForm(m.Model):
@@ -46,9 +38,6 @@ class FeedbackForm(m.Model):
 
     def __str__(self):
         return "Formulář zpětné vazby"
-
-    def has_edit_permission(self, user):
-        return self.event.has_edit_permission(user)
 
 
 @translate_model
@@ -71,14 +60,6 @@ class Inquiry(m.Model):
     def __str__(self):
         return self.inquiry
 
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        events = Event.filter_queryset(Event.objects.all(), perm)
-        return queryset.filter(feedback_form__event__in=events)
-
-    def has_edit_permission(self, user):
-        return self.feedback_form.has_edit_permission(user)
-
 
 @translate_model
 class Reply(m.Model):
@@ -93,11 +74,3 @@ class Reply(m.Model):
 
     def __str__(self):
         return f"Odpověď na otázku {self.inquiry}"
-
-    def has_edit_permission(self, user):
-        return False
-
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        events = Event.filter_queryset(Event.objects.all(), perm)
-        return queryset.filter(feedback__event__in=events)

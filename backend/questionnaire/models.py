@@ -4,7 +4,7 @@ from common.abstract_models import BaseAddress, BaseContact
 from common.sensitivity import Sensitivity
 from django.contrib.gis.db import models as m
 from django.db.models import CASCADE, PROTECT
-from event.models import Event, EventRegistration
+from event.models import EventRegistration
 from phonenumber_field.modelfields import PhoneNumberField
 from translation.translate import translate_model
 
@@ -55,14 +55,6 @@ class EventApplication(m.Model):
     def __str__(self):
         return "Přihláška na akci"
 
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        events = Event.filter_queryset(Event.objects.all(), perm)
-        return queryset.filter(event_registration__event__in=events)
-
-    def has_edit_permission(self, user):
-        return self.event_registration.has_edit_permission(user)
-
 
 @translate_model
 class EventApplicationClosePerson(BaseContact):
@@ -94,11 +86,6 @@ class Questionnaire(m.Model):
     def __str__(self):
         return "Dotazník"
 
-    def has_edit_permission(self, user):
-        return not hasattr(
-            self, "event_registration"
-        ) or self.event_registration.has_edit_permission(user)
-
 
 @translate_model
 class Question(m.Model):
@@ -119,14 +106,6 @@ class Question(m.Model):
     def __str__(self):
         return self.question
 
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        events = Event.filter_queryset(Event.objects.all(), perm)
-        return queryset.filter(questionnaire__event_registration__event__in=events)
-
-    def has_edit_permission(self, user):
-        return self.questionnaire.has_edit_permission(user)
-
 
 @translate_model
 class Answer(m.Model):
@@ -143,11 +122,3 @@ class Answer(m.Model):
 
     def __str__(self):
         return f"Odpověď na otázku {self.question}"
-
-    def has_edit_permission(self, user):
-        return False
-
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        events = Event.filter_queryset(Event.objects.all(), perm)
-        return queryset.filter(application__event_registration__event__in=events)

@@ -1,5 +1,6 @@
 from bis.models import User
 from categories.models import DonorEventCategory
+from common.policies import policy
 from django import forms
 from django.contrib import messages
 from django.http import HttpResponseForbidden, HttpResponseRedirect
@@ -7,7 +8,7 @@ from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils import timezone
-from donations.models import DonorEvent, FundraisingCampaign
+from donations.models import Donor, DonorEvent, FundraisingCampaign
 from donations.telesales import (
     get_campaign_context,
     get_finished,
@@ -57,7 +58,7 @@ class CallForm(forms.Form):
 
 
 def _has_permission(request):
-    return request.user.is_fundraiser or request.user.is_superuser
+    return policy(request.user, Donor, "backend").may_telesell()
 
 
 def telesales_worklist_view(model_admin, request, campaign_id):

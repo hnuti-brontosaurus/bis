@@ -1,6 +1,6 @@
 from administration_units.models import AdministrationSubUnit, AdministrationUnit
 from bis.models import Location, Qualification, User
-from bis.permissions import Permissions
+from common.policies import policy
 from dateutil.utils import today
 from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -21,7 +21,7 @@ class OldBisView(LoginRequiredMixin, TemplateView):
     login_url = reverse_lazy("old_bis:login")
 
     def visible(self, model):
-        return Permissions(self.request.user, model, "frontend").filter_queryset(
+        return policy(self.request.user, model, "frontend").filter_visible(
             model.objects.all()
         )
 
@@ -38,7 +38,9 @@ class WelcomeView(OldBisView):
 
     def get_context_data(self, **kwargs):
         return super().get_context_data(
-            announcements=Announcement.get_current_for_user(self.request.user),
+            announcements=policy(
+                self.request.user, Announcement, "frontend"
+            ).filter_visible(),
             dashboard_items=DashboardItem.get_items_for_user(self.request.user)[:10],
             **kwargs,
         )

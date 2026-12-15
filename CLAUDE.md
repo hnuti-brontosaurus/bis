@@ -155,7 +155,7 @@ object graph in a fixture has three non-obvious requirements — see
   so create events inside `paused_validation()`.
 - `User.update_roles()` returns early unless the `BrontosaurusMovement`
   singleton and the matching `RoleCategory` rows exist. Without roles every
-  organizer is rejected by `Permissions`, so an API test 403s.
+  organizer is rejected by the policies, so an API test 403s.
 - `BrontosaurusMovement.get()` caches the singleton in redis, *outside* the
   test transaction. A fixture that creates one must `cache.delete(
   "brontosaurus_movement")` both before and after, or the rolled-back row
@@ -379,6 +379,75 @@ where there is no child and no `RUN_MAIN`; under gunicorn it is the worker.
 `bis/tests/test_scheduler.py` pins all of those, because getting it wrong
 either runs every scheduled command twice or stops them firing at all.
 
+### Policies
+Who may see and change what is one `Policy` per model, registered in the
+model's app's `policies.py` and found by `policy(user, model, source)`
+(`common/policies.py`), or `policy_of(request, model)` in a view. `source` is
+`"frontend"` (the REST APIs, the old BIS), `"backend"` (the admin) or `"mcp"`:
+the MCP's queries and the REST calls its tools make, which mark their request
+(`via_mcp`, read by `source_of`). Every model goes through it: the admin's
+`PermissionMixin`, the frontend's `BISPermissions`, the cookbook's
+`CookbookAccessPermission`, the game book and nest box views, and the MCP's
+rows (`Access.filter_visible`).
+
+Names say what kind a name is:
+
+- `can_view`, `can_add`, `can_change`, `can_delete`: per action a tuple of
+  grants; `can_view_all_rows` the grants that see every row.
+- Grants are `IS_*` / `CAN_*` (`IS_SUPERUSER`, `IS_BOARD_MEMBER`,
+  `IS_SIGNED_IN`, `CAN_SEE_ALL`, an app's `IS_GAMEBOOK_EDITOR`, …);
+  `.if_editable` needs no object yet or one the user may edit (delete, for
+  `can_delete`), `.if_object` needs one.
+- `visible_rows(qs)`, `editable_rows(qs)`, `deletable_rows(qs)` (by default
+  the editable ones): the row rules a policy overrides, each narrowing the
+  queryset it is given.
+- `may_*()`: every other yes/no question, by name.
+- Callers use `filter_visible(qs=None)` (all of the model's rows by default),
+  `can_edit_row(obj)` / `can_delete_row(obj)`, which are the row rules filtered to one
+  row, cached on the object per user, so a check and a list cannot disagree,
+  and the `has_*_permission` methods the admin and DRF call. Another model's
+  rows inside a rule: `self.of(Event).editable_rows(Event.objects.all())`.
+
+An admin inline asks with the object of the page it sits on, so
+`.if_editable` asks that object's own policy. Write an `editable_rows` branch
+that joins further as a correlated `Exists` inside the OR: `pk__in` made a
+single-user check build the whole set each time (55ms against 16ms). The
+user list's `visible_rows` is the opposite case: it runs each lookup as a
+query of its own and filters by the ids
+(`filter_queryset_with_multiple_or_queries`); a single `OR` over those joins
+did not finish in five minutes for a board member who sees 2,700 people.
+
+BIS models show the MCP the admin's rows. The cookbook, game book and nest
+boxes have readers of their own, anonymous ones included, so their models
+extend `AppPolicy`: the REST API and the MCP follow the same rules, and
+`may_add` / `may_change` take what the request sends where a rule depends on
+it (whose recipe a create makes, which recipe a photo goes to); the admin is
+the superusers' tool, outside those rules (`can_admin_edit = False` keeps it
+read-only).
+
+Bots have no roles and act only through the MCP: there they see every BIS row
+and what the apps' rules give them (they are editors and budkaři); anywhere
+else only their own user and nothing they may do. They still sign in to the
+frontend, since connecting the MCP is a login at `/login` as the bot, whose
+page loads `whoami` and the user's own row before following `next` to
+`/o/authorize/`.
+
+Every other question of who may do what is a named `may_*` method of the
+model's policy too (`UserPolicy.may_change_email`, `EventPolicy.may_manage_archive`,
+`RecipePolicy.may_write`, …; a role's reach too, as
+`NestBoxPolicy.managed_units()`), never a role
+check at its call site: a serializer, admin page, template or MCP tool asks
+the policy, which also keeps the bot out wherever it is shut out. A DRF view
+gates on one with `allowed_by(Model, "method")` (`api/permissions.py`), a
+ModelAdmin through `PermissionMixin.policy(request)`, which is always the
+backend. The grants themselves are the only place that reads the `User` role
+properties; a composite (`CAN_SEE_ALL`, `IS_ADMIN_USER`, `IS_COOKBOOK_EDITOR`)
+is a grant, not a property. `User.is_staff` is `IS_ADMIN_USER`, and the admin
+menu (`has_module_perms`) lists the apps with a model the user may view in
+the backend (`admin_app_labels`).
+
+`test_policies.py` fails for a model without a policy.
+
 ### Image / file fields
 Every model `ImageField`/`FileField`/`ThumbnailImageField` is serialized by the
 Base64 mixin in `backend/api/helpers.py`. Reads render thumbnail URL dicts
@@ -404,9 +473,11 @@ assigning `other.field` — see `User.merge_with`.
 ### MCP server
 `/mcp` exposes one GraphQL `query` tool (`bis/mcp.py`, schema in
 `bis/mcp_schema.py`) to every signed-in account, plus the apps' write tools.
-The core BIS data (events, people, donors, …: `CORE_DATASETS` and every model
+What reaches the LLM is `Access(user, LLM)` (`common/access.py`): the rows of
+the `"mcp"` policies, narrowed by what the LLM's provider may be shown. The
+core BIS data (events, people, donors, …: `CORE_DATASETS` and every model
 outside `OPEN_APP_LABELS` / `OPEN_MODELS`) is only for the accounts
-`sees_core_data_over_mcp` admits (`bis/mcp_access.py`), in every environment:
+`Access.sees_core_data` admits, in every environment:
 bots and the accounts in `MCP_CORE_EMAILS`, and only without
 `sees_personal_data_over_mcp` — the office approved the Brontobot for public
 and internal data — until the data processing agreements are in place.
@@ -418,7 +489,7 @@ reach. Units and regions are public and stay open where an app's row names
 them. What an account may
 see depends on the data processing agreement behind its LLM, so it is set per user by two flags in
 the user admin's "Interní data" (superusers only): `is_bot` (no roles, sees
-every row, no inbox) and `sees_personal_data_over_mcp`. The Brontobot (ollama,
+every row over the MCP and only itself elsewhere, no inbox) and `sees_personal_data_over_mcp`. The Brontobot (ollama,
 no DPA) has only `is_bot`, the chatbot (business ChatGPT with a DPA) both.
 
 - **Health data** is never exposed: `health_issues` / `behaviour_issues` are not
@@ -427,9 +498,14 @@ no DPA) has only `is_bot`, the chatbot (business ChatGPT with a DPA) both.
   free-text notes) is only for accounts with `sees_personal_data_over_mcp`. Everyone
   else, staff included, sees people as anonymous `UserType` rows (id, birth
   year, region).
-- Those fields are in the schema for everyone, tagged by `personal()`; the
-  `AccessRules` extension adds a validation rule that rejects them for
-  any other account, so the query fails instead of returning nulls.
+- What reaches an account is decided by the field's level in
+  `bis/data_sensitivity.py` (`Access.sees_field`), the levels the docs page
+  shows: secret never, personal only with `sees_personal_data_over_mcp`. Every
+  field is in the schema for everyone; the `AccessRules` extension adds a
+  validation rule that rejects the ones the account may not see, so the query
+  fails instead of returning nulls, and the `schema` tool marks personal
+  fields in their description. A reverse relation takes the level of its
+  forward field, a primary key is internal.
 - Filters, ordering and aggregate paths may only walk fields the account can
   see (`_check_lookup`, `_aggregate_expression`): a filter on a hidden value is
   an oracle for it. `birth_year` is an alias for `birthday__year`.
@@ -456,8 +532,8 @@ no DPA) has only `is_bot`, the chatbot (business ChatGPT with a DPA) both.
   `SavedFile.store`, which puts each file in a random directory: `/media` is
   served without authentication, so the directory name is the only thing
   keeping the file private. `nightly` deletes them after 14 days.
-- `bis/tests/test_mcp_schema.py` requires every PII-named field to be tagged
-  `personal()`. Add to `ALLOWED` only after deciding the field is not PII.
+- `bis/tests/test_mcp_schema.py` requires every PII-named field to be
+  classified personal. Add to `ALLOWED` only after deciding the field is not PII.
 - The server instructions are written per account (`bis/mcp_instructions.py`):
   its roles, a yes/no line per capability saying who may do it, and the index
   of the query roots it gets rows from; the `schema` tool prints a root's SDL
@@ -472,11 +548,11 @@ no DPA) has only `is_bot`, the chatbot (business ChatGPT with a DPA) both.
   `description`, or the index shows `None`. Root names carry the app only
   where they would be ambiguous (`gamebookCategories`, `cookbookCategories`).
 - The game book, cookbook and nest boxes each add their part of the schema in
-  `<app>/mcp_schema.py` (`DATASETS`, `VISIBILITY`, a `Query` that
+  `<app>/mcp_schema.py` (`DATASETS`, `ANNOTATIONS` a root's rows need, a `Query` that
   `bis/mcp_schema.py` merges; import those modules only through it) and their
   write tools in `<app>/mcp.py` (autodiscovered `MCPToolset`s, every tool
-  prefixed with the app). Their rows follow the app's own permission module,
-  not BIS roles; the bots are game book and cookbook editors and manage every
+  prefixed with the app). Their rows follow the app's own rules, which its
+  policy applies to the `"mcp"` source, not BIS roles; the bots are game book and cookbook editors and manage every
   nest box area (a bot still needs a chef profile to write recipes). The nest
   box statistics roots are the public figures, for everyone. Nest box tools
   manage, they never stand in for a volunteer: checks are entered in the app,
@@ -499,13 +575,14 @@ screenshots of the claude.ai UI that age as it changes.
 
 `/docs/sensitivity/` lists the business data of BIS field by field as
 public / internal / personal / secret, with filters. Framework, login and token
-tables, technical models, `_`-prefixed helper columns, the cookbook and the
-game book are left out (`UNDOCUMENTED_*`).
+tables, technical models and `_`-prefixed helper columns are left out
+(`UNDOCUMENTED_*`); the cookbook and the game book are classified, since the
+MCP shows them by level, but kept off the page (`OFF_PAGE_APPS`).
 The levels live in `bis/data_sensitivity.py`, field by field, and a field takes
 the strictest level of any of its uses. `bis/tests/test_data_sensitivity.py`
-fails when a model field is unclassified, when a level disagrees with the MCP
-schema (`personal()` ⇔ personal, other exposed fields public or internal), or
-when the public `/api/web/` serializers show an internal or secret field — so
+fails when a model field is unclassified, when the MCP schema exposes a
+secret field, or when the public `/api/web/` serializers show an internal or
+secret field — so
 adding a model field means classifying it there.
 
 The requirements and the private analysis of the old nest box app are in the
@@ -553,7 +630,7 @@ export). `DonorAdmin` stays registered, hidden from the menu, only because
 `DonationAdmin`'s donor autocomplete needs it; its pages redirect to the user.
 
 Board members see only the donors supporting their units, read-only, and those
-users join their backend user list (`User.filter_queryset`). A filter on donor data must
+users join their backend user list (`UserPolicy.visible`). A filter on donor data must
 therefore never match a donor the viewer cannot see, or it is an oracle for
 their gifts: wrap donor filters in `on_visible_donors` and campaign filters in
 `on_visible_campaign_history` (`bis/admin_filters.py`). A related filter with
@@ -851,8 +928,8 @@ at `/sbornik/`) over the REST API in `backend/api/gamebook/`
 the MCP tools. It signs in with the cookbook's login, so a game book page that
 needs a user sends to `/sbornik/prihlaseni/?next=…`.
 
-- Access follows the cookbook: `gamebook/permissions.py` is the one place, and
-  the viewsets only apply it. Everyone reads public games; a signed-in user
+- Access follows the cookbook: the policies in `gamebook/policies.py`, which
+  the viewsets only apply. Everyone reads public games; a signed-in user
   creates, and edits, publishes and deletes their own; editors
   (`BrontosaurusMovement.gamebook_editors`, role `gamebook_editor`, superusers
   and bots, `is_gamebook_editor` in whoami) edit and delete any, and
@@ -882,7 +959,7 @@ needs a user sends to `/sbornik/prihlaseni/?next=…`.
 
 `backend/old_bis/` re-creates the pre-2023 PHP BIS at `/stary/`: its original
 CSS and images, Django templates copied from saved pages, filled with live data
-through `Permissions(..., "frontend")`. Links either move between its own
+through `policy(..., "frontend")`. Links either move between its own
 pages or do nothing (`href="#" onclick="return false"`); the only way out is
 the "Zpět do nového BISu" button, so nothing sends an organizer to the admin.
 The login form posts to the real `/api/auth/login/`. On 1 April (Prague)
@@ -896,7 +973,7 @@ filter, never `|safe`, because some items embed event names.
 
 `backend/nest_boxes/` is the box database behind `/budky/`. Views stay thin:
 permissions, spacing, check upserts, confirming and statistics live in
-`nest_boxes/{permissions,boxes,checks,statistics}.py`.
+`nest_boxes/{policies,boxes,checks,statistics}.py`.
 
 - A box has one `status`, its shape included: `in_use` (in order),
   `needs_repair` and `needs_replacing` all hang (`HANGING_STATUSES`,
@@ -945,8 +1022,8 @@ permissions, spacing, check upserts, confirming and statistics live in
 - The budkař role is `BrontosaurusMovement.nest_box_managers` (role slug
   `nest_box_manager`, `User.is_nest_box_manager`). It is deliberately not
   part of `is_staff`, and the admin shows the app to superusers only.
-- Who manages what is `nest_boxes/permissions.py`: a budkař or superuser
-  (`manages_all`) every area and the help; a unit's board and the unit's own
+- Who manages what is `nest_boxes/policies.py`: a budkař, superuser
+  or bot (`IS_NEST_BOX_CLEANER`) every area and the help; a unit's board and the unit's own
   budkaři (`AdministrationUnit.nest_box_managers`, set in the unit's admin)
   that unit's areas, like a "lokalita" of the old app. Each of them is a
   manager before the unit has any area, so that they can create the first.
@@ -967,9 +1044,10 @@ The API is `backend/api/nest_boxes/`, at `/api/nest_boxes/`:
   `ValidationError` into a 400, `BatchClosed` into a 410 and `ProtectedError`
   into a 400, so views call the domain functions without try blocks.
 - `IsManager` makes every manager endpoint a 403 for non-managers, and the
-  querysets are filtered by `manageable_areas`, so another unit's rows are
+  querysets hold the `Area` policy's rows, so another unit's rows are
   404s. A write naming an area (a box moved, a check, a batch) is checked with
-  `require_manage`, an area's unit against `managed_units`.
+  `require_manage` (the area policy's `has_change_permission`), an area's unit
+  against the policy's `managed_units()`.
 - A batch link (`links/<token>/…`) lets the volunteer act on that batch's boxes
   only and never shows volunteers' emails. It also sends `other_boxes`: id,
   name and location of the unit's other hanging boxes within 1 km of the

@@ -19,6 +19,9 @@ class BISConfig(AppConfig):
 
     def ready(self):
         import bis.signals  # noqa
+        from common.policies import autodiscover
+
+        autodiscover()
 
         def watch_directories(sender, **kwargs):
             sender.watch_dir(Path(__file__).parent.parent / "translation", "**/*")

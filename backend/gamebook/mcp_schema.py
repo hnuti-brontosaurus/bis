@@ -17,6 +17,7 @@ from bis.mcp_schema import (
     UserType,
     _media_url,
     _permitted,
+    access,
     list_rows,
 )
 from django.conf import settings
@@ -29,7 +30,6 @@ from gamebook.models import (
     PlayedAt,
     PlayedAtFile,
 )
-from gamebook.permissions import filter_visible_comments, filter_visible_games
 from gamebook_categories.models import (
     BaseCategory,
     GameLengthCategory,
@@ -46,9 +46,6 @@ from gamebook_categories.models import (
 from strawberry.scalars import JSON
 
 DATASETS = {"games": Game}
-VISIBILITY = {
-    Game: lambda request, queryset: filter_visible_games(request.user, queryset)
-}
 
 CATEGORY_FIELDS = [
     field
@@ -122,7 +119,7 @@ def _visible_comments(info):
     comments = Comment.objects.select_related("author").prefetch_related("files")
     return Prefetch(
         "comments",
-        queryset=filter_visible_comments(info.context["request"].user, comments),
+        queryset=access(info).filter_visible(Comment, comments),
         to_attr="visible_comments",
     )
 

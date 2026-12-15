@@ -13,6 +13,7 @@ from api.nest_boxes.views.base import (
     NestBoxAPIMixin,
     help_articles,
 )
+from common.policies import policy_of
 from django.contrib.gis.db.models.functions import PointOnSurface
 from django.db.models import Count
 from django.http import Http404
@@ -25,12 +26,6 @@ from nest_boxes.models import (
     HelpImage,
     NestBox,
     NestBoxType,
-)
-from nest_boxes.permissions import (
-    is_manager,
-    manageable_areas,
-    managed_units,
-    manages_all,
 )
 from nest_boxes.public_cache import cached
 from nest_boxes.statistics import (
@@ -55,8 +50,9 @@ class WhoAmIView(NestBoxAPIMixin, APIView):
     @method_decorator(ensure_csrf_cookie)
     def get(self, request):
         user = request.user
-        manager = is_manager(user)
-        areas = manageable_areas(user)
+        areas_policy = policy_of(request, Area)
+        manager = areas_policy.has_add_permission()
+        areas = areas_policy.filter_visible()
         return Response(
             {
                 "is_authenticated": user.is_authenticated,
@@ -66,12 +62,12 @@ class WhoAmIView(NestBoxAPIMixin, APIView):
                     else None
                 ),
                 "is_manager": manager,
-                "is_budkar": manages_all(user),
+                "is_budkar": policy_of(request, HelpArticle).has_change_permission(),
                 "managed_area_ids": (
                     list(areas.values_list("id", flat=True)) if manager else []
                 ),
                 "managed_unit_ids": (
-                    list(managed_units(user).values_list("id", flat=True))
+                    list(areas_policy.managed_units().values_list("id", flat=True))
                     if manager
                     else []
                 ),

@@ -44,22 +44,17 @@ def test_notes_belong_to_documented_fields():
 
 
 @pytest.mark.django_db
-def test_matches_mcp_schema():
+def test_mcp_schema_exposes_no_secret_field():
     # bis.mcp_schema pulls in api.urls, whose filters query the DB on import
     from bis.mcp_schema import EXPOSED_FIELDS
 
-    allowed = {
-        True: {Level.PERSONAL},
-        False: {Level.PUBLIC, Level.INTERNAL},
-    }
-    mismatches = [
-        (model._meta.label, name, level_of(model, name))
-        for model, fields in EXPOSED_FIELDS.items()
-        for name, is_personal in fields.items()
-        if (model._meta.label, name) in documented_fields()
-        and level_of(model, name) not in allowed[is_personal]
+    secret = [
+        (model._meta.label, name)
+        for model, names in EXPOSED_FIELDS.items()
+        for name in names
+        if level_of(model, name) == Level.SECRET
     ]
-    assert mismatches == []
+    assert secret == []
 
 
 def public_fields(serializer):

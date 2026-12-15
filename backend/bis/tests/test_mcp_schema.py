@@ -84,17 +84,21 @@ def run(schema, bots):
     return _run
 
 
-def test_schema_marks_every_pii_field_personal(schema):
-    from bis.mcp_schema import PERSONAL
+def test_every_pii_named_field_is_personal_data(schema):
+    from bis.data_sensitivity import Level, level_of
+    from bis.mcp_schema import _model_field
 
-    leaks = [
-        (type_.name, field_name)
-        for type_ in schema._schema.type_map.values()
-        for field_name, field in getattr(type_, "fields", {}).items()
-        if field_name in PII_FIELDS
-        and (type_.name, field_name) not in ALLOWED
-        and not field.extensions["strawberry-definition"].metadata.get(PERSONAL)
-    ]
+    leaks = []
+    for type_ in schema._schema.type_map.values():
+        for field_name, field in getattr(type_, "fields", {}).items():
+            shown = _model_field(type_, field)
+            if (
+                shown
+                and field_name in PII_FIELDS
+                and (type_.name, field_name) not in ALLOWED
+                and level_of(*shown) != Level.PERSONAL
+            ):
+                leaks.append((type_.name, field_name))
     assert leaks == []
 
 

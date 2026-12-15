@@ -41,7 +41,6 @@ def unit(db):
 def board_member(unit):
     user = make_user("board@example.com")
     unit.board_members.add(user)
-    user.can_see_all = False
     user.is_board_member = True
     return user
 

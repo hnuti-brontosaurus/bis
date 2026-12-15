@@ -1,6 +1,6 @@
 """Permission tests for the cookbook API.
 
-Exercises the rules in `api/cookbook/permissions.py`:
+Exercises the rules in `cookbook/policies.py`:
 
 - Recipe / Menu visibility (editor / chef / anonymous)
 - Recipe / Menu writes restricted to owner or editor
@@ -91,7 +91,7 @@ def test_recipe_hidden_author_invisible_even_to_editor(
     monkeypatch, editor_client, recipe, other_recipe_public
 ):
     monkeypatch.setattr(
-        "api.cookbook.permissions.HIDDEN_AUTHORS",
+        "cookbook.policies.HIDDEN_AUTHORS",
         {"editor@example.com": ["other@example.com"]},
     )
     response = editor_client.get("/api/cookbook/recipes/")

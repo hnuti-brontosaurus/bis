@@ -1,8 +1,11 @@
-from bis.permissions import Permissions
+from common.policies import policy
 from django.contrib.admin.options import InlineModelAdmin
 
 
 class PermissionMixin:
+    def policy(self, request):
+        return policy(request.user, self.model, "backend")
+
     def get_action_choices(self, request):
         return super().get_action_choices(request, [("", "Vyber hromadnou akci zde")])
 
@@ -13,9 +16,7 @@ class PermissionMixin:
         if isinstance(self, InlineModelAdmin):
             return queryset
 
-        queryset = Permissions(request.user, self.model, "backend").filter_queryset(
-            queryset
-        )
+        queryset = self.policy(request).filter_visible(queryset)
 
         if ordering := self.get_ordering(request):
             queryset = queryset.order_by(*ordering)
@@ -25,20 +26,16 @@ class PermissionMixin:
     def has_view_permission(self, request, obj=None):
         # individual objects are filtered using get_queryset,
         # this is used only for disabling whole admin model
-        return Permissions(request.user, self.model, "backend").has_view_permission(obj)
+        return self.policy(request).has_view_permission(obj)
 
     def has_add_permission(self, request, obj=None):
-        return Permissions(request.user, self.model, "backend").has_add_permission(obj)
+        return self.policy(request).has_add_permission(obj)
 
     def has_change_permission(self, request, obj=None):
-        return Permissions(request.user, self.model, "backend").has_change_permission(
-            obj
-        )
+        return self.policy(request).has_change_permission(obj)
 
     def has_delete_permission(self, request, obj=None):
-        return Permissions(request.user, self.model, "backend").has_delete_permission(
-            obj
-        )
+        return self.policy(request).has_delete_permission(obj)
 
     def get_extra(self, request, obj=None, **kwargs):
         if self.has_add_permission(request, obj):
@@ -46,14 +43,18 @@ class PermissionMixin:
 
         return 0
 
-    @staticmethod
-    def saving_raw(request):
+    def saving_raw(self, request):
         return (
             request.method == "POST"
             and "_save_raw" in request.POST
-            and request.user.is_authenticated
-            and request.user.can_save_without_validation
+            and self.policy(request).may_save_without_validation()
         )
+
+    def render_change_form(self, request, context, *args, **kwargs):
+        context["saves_without_validation"] = self.policy(
+            request
+        ).may_save_without_validation()
+        return super().render_change_form(request, context, *args, **kwargs)
 
     def set_no_validation_if_raw_saving(self, request, kwargs):
         if self.saving_raw(request):

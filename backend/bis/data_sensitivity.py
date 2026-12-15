@@ -8,6 +8,7 @@ the strictest level of any of its uses: an organizer's email is published as
 an event contact, yet stays personal, and the note says where it is published.
 """
 
+from common.sensitivity import Sensitivity
 from django.apps import apps
 from django.db.models import TextChoices
 
@@ -36,15 +37,14 @@ UNDOCUMENTED_APPS = {
     "auth",
     "authtoken",
     "contenttypes",
-    "cookbook",
-    "cookbook_categories",
-    "gamebook",
-    "gamebook_categories",
     "gis",
     "login_code",
     "oauth2_provider",
     "sessions",
 }
+# Classified, since the MCP shows them by level, but left off /docs/sensitivity/,
+# which is about the data of the movement's members.
+OFF_PAGE_APPS = {"cookbook", "cookbook_categories", "gamebook", "gamebook_categories"}
 UNDOCUMENTED_MODELS = {"event.EventDraft", "other.DuplicateUser", "other.SavedFile"}
 UNDOCUMENTED_FIELDS = {
     "bis.User.password",
@@ -58,14 +58,163 @@ PERSONAL = Level.PERSONAL
 SECRET = Level.SECRET
 
 PUBLISHED_CONTACT = "Zveřejněno na webu jako kontakt."
+# The level of an answer is its question's sensitivity, see ANSWER.
+SENSITIVITY_LEVELS = {
+    Sensitivity.NONE: INTERNAL,
+    Sensitivity.PERSONAL: PERSONAL,
+    Sensitivity.HEALTH: SECRET,
+}
+
 ANSWER = (
     "Úroveň určuje citlivost otázky: běžná je interní, osobní osobní, "
     "zdravotní tajná. Neklasifikovaná otázka se chová jako tajná."
 )
 
 _CATEGORY = {PUBLIC: ["name", "slug"]}
+_CHANGES = ["created_at", "updated_at", "created_by", "updated_by"]
+_PHOTO = {PUBLIC: ["order", "parent", "photo"]}
+_COOKBOOK_CATEGORY = {PUBLIC: ["name", "slug", "order"]}
+_GAMEBOOK_CATEGORY = {PUBLIC: ["name", "slug", "description", "emoji"]}
 
 SENSITIVITY = {
+    "cookbook.Article": {PUBLIC: ["slug", "content"], INTERNAL: _CHANGES},
+    "cookbook.ArticleImage": {PUBLIC: ["article", "image"]},
+    "cookbook.Cart": {INTERNAL: ["user", "items", "other_items", "updated_at"]},
+    "cookbook.Chef": {
+        PUBLIC: ["name", "photo"],
+        INTERNAL: [*_CHANGES, "user", "is_editor"],
+        PERSONAL: ["email"],
+    },
+    "cookbook.Ingredient": {
+        PUBLIC: [
+            "name",
+            "state",
+            "g_per_piece",
+            "g_per_liter",
+            "g_per_serving",
+            "category",
+            "allergens",
+        ],
+        INTERNAL: [*_CHANGES, "reasoning"],
+    },
+    "cookbook.Recipe": {
+        PUBLIC: [
+            "name",
+            "chef",
+            "difficulty",
+            "required_time",
+            "intro",
+            "sources",
+            "default_servings",
+            "servings_note",
+            "difficulty_note",
+            "original",
+            "tags",
+            "allergens",
+        ],
+        INTERNAL: [*_CHANGES, "is_public"],
+    },
+    "cookbook.RecipeIngredient": {
+        PUBLIC: [
+            "recipe",
+            "order",
+            "part",
+            "ingredient",
+            "unit",
+            "amount",
+            "is_optional",
+            "comment",
+        ]
+    },
+    "cookbook.RecipeStep": {
+        PUBLIC: ["recipe", "name", "order", "description", "is_optional"]
+    },
+    "cookbook.RecipeTip": {PUBLIC: ["recipe", "name", "order", "description"]},
+    "cookbook.RecipePhoto": _PHOTO,
+    "cookbook.RecipeIngredientPhoto": _PHOTO,
+    "cookbook.RecipeStepPhoto": _PHOTO,
+    "cookbook.RecipeTipPhoto": _PHOTO,
+    "cookbook.RecipeComment": {
+        PUBLIC: ["recipe", "comment"],
+        INTERNAL: ["user", "created_at", "is_public"],
+    },
+    "cookbook.RecipeCommentPhoto": _PHOTO,
+    "cookbook.RecipeNote": {INTERNAL: ["recipe", "user", "note"]},
+    "cookbook.RecipeNotePhoto": {INTERNAL: ["order", "parent", "photo"]},
+    "cookbook.Menu": {
+        PUBLIC: ["name", "description"],
+        INTERNAL: [*_CHANGES, "user", "is_shared", "is_starred"],
+    },
+    "cookbook.MenuRecipe": {
+        PUBLIC: ["menu", "name", "original", "note"],
+        INTERNAL: ["served_at"],
+    },
+    "cookbook.MenuRecipeIngredient": {
+        PUBLIC: ["menu_recipe", "ingredient", "unit", "amount", "comment"],
+        INTERNAL: ["is_used"],
+    },
+    "cookbook_categories.RecipeDifficulty": _COOKBOOK_CATEGORY,
+    "cookbook_categories.RecipeRequiredTime": _COOKBOOK_CATEGORY,
+    "cookbook_categories.RecipeTag": {PUBLIC: ["name", "slug", "order", "group"]},
+    "cookbook_categories.Allergen": _COOKBOOK_CATEGORY,
+    "cookbook_categories.IngredientCategory": _COOKBOOK_CATEGORY,
+    "cookbook_categories.Unit": {
+        PUBLIC: ["name", "slug", "order", "name2", "name5", "abbreviation", "of"]
+    },
+    "gamebook.Game": {
+        PUBLIC: [
+            "name",
+            "is_original",
+            "origin",
+            "administration_unit",
+            "stars",
+            "physical_category",
+            "physical_note",
+            "mental_category",
+            "mental_note",
+            "location_note",
+            "participant_number_note",
+            "participant_age_note",
+            "game_length_category",
+            "game_length_note",
+            "preparation_length_category",
+            "preparation_length_note",
+            "material_requirement_category",
+            "material_requirement_note",
+            "organizers_number_category",
+            "organizers_number_note",
+            "goal",
+            "short_description",
+            "motivation",
+            "description",
+            "material",
+            "notes",
+            "tags",
+            "location_category",
+            "participant_number_category",
+            "participant_age_category",
+        ],
+        INTERNAL: ["contributor", "is_public", "game_id", "created_at", "favourites"],
+    },
+    "gamebook.GameFile": {PUBLIC: ["file", "game"]},
+    "gamebook.Comment": {
+        PUBLIC: ["game", "comment"],
+        INTERNAL: ["author", "is_public", "created_at"],
+    },
+    "gamebook.CommentFile": {PUBLIC: ["file", "comment"]},
+    "gamebook.PlayedAt": {PUBLIC: ["game", "event", "comment"]},
+    "gamebook.PlayedAtFile": {PUBLIC: ["file", "played_at"]},
+    "gamebook.GameList": {INTERNAL: ["name", "owner", "games"]},
+    "gamebook_categories.Tag": _GAMEBOOK_CATEGORY,
+    "gamebook_categories.PhysicalCategory": _GAMEBOOK_CATEGORY,
+    "gamebook_categories.MentalCategory": _GAMEBOOK_CATEGORY,
+    "gamebook_categories.LocationCategory": _GAMEBOOK_CATEGORY,
+    "gamebook_categories.ParticipantNumberCategory": _GAMEBOOK_CATEGORY,
+    "gamebook_categories.ParticipantAgeCategory": _GAMEBOOK_CATEGORY,
+    "gamebook_categories.GameLengthCategory": _GAMEBOOK_CATEGORY,
+    "gamebook_categories.PreparationLengthCategory": _GAMEBOOK_CATEGORY,
+    "gamebook_categories.OrganizersNumberCategory": _GAMEBOOK_CATEGORY,
+    "gamebook_categories.MaterialRequirementCategory": _GAMEBOOK_CATEGORY,
     "bis.Location": {
         PUBLIC: [
             "name",
@@ -684,6 +833,14 @@ def documented_models():
 
 
 def level_of(model, name):
+    """A reverse relation tells what its forward field tells: who took part in
+    an event is as sensitive from the person's side as from the event's. A
+    primary key only names its row."""
+    field = model._meta.get_field(name)
+    if field.auto_created and not field.concrete:
+        return level_of(field.related_model, field.remote_field.name)
+    if field.primary_key:
+        return INTERNAL
     for level, names in SENSITIVITY[model._meta.label].items():
         if name in names:
             return level
@@ -692,7 +849,11 @@ def level_of(model, name):
 
 def overview():
     """Rows for the /docs/sensitivity/ page, one per model."""
-    models = documented_models()
+    models = [
+        model
+        for model in documented_models()
+        if model._meta.app_label not in OFF_PAGE_APPS
+    ]
     return [
         {
             "app": model._meta.app_config.verbose_name,

@@ -7,7 +7,7 @@ from bis.admin_helpers import (
     event_of_administration_unit_filter_factory,
 )
 from bis.models import Qualification
-from bis.permissions import Permissions
+from common.policies import policy
 from dateutil.relativedelta import relativedelta
 from django.contrib import admin
 from django.contrib.admin.filters import FieldListFilter
@@ -28,11 +28,11 @@ from more_admin_filters import MultiSelectRelatedDropdownFilter
 
 
 def sees_donors(viewer):
-    return Permissions(viewer, Donor, "backend").has_view_permission()
+    return policy(viewer, Donor, "backend").has_view_permission()
 
 
 def visible_donors(viewer):
-    return Permissions(viewer, Donor, "backend").filter_queryset(Donor.objects.all())
+    return policy(viewer, Donor, "backend").filter_visible()
 
 
 def donation_source_ids(request):
@@ -130,7 +130,8 @@ def on_visible_campaign_history(filter_class):
 
         def queryset(self, request, users):
             users = super().queryset(request, users)
-            if is_active(self, request) and not request.user.can_see_all:
+            donors = policy(request.user, Donor, "backend")
+            if is_active(self, request) and not donors.sees_all_rows():
                 users = users.filter(donor__in=visible_donors(request.user))
             return users
 

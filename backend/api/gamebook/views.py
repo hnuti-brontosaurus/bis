@@ -1,5 +1,5 @@
 """The game book's REST API. Who may read and write what is decided only by
-`gamebook.permissions`; these views apply it."""
+`gamebook.policies`; these views apply it."""
 
 from administration_units.models import AdministrationUnit
 from api.gamebook.filters import CATEGORY_FIELDS, GameFilter
@@ -10,15 +10,10 @@ from api.gamebook.serializers import (
     PersonSerializer,
 )
 from bis.models import User
+from common.policies import policy_of
 from django.db.models import Count, Exists, OuterRef, Subquery, Value
 from django.db.models.functions import Coalesce
 from gamebook.models import Comment, Game, GameFile
-from gamebook.permissions import (
-    can_delete_comment,
-    can_edit_game,
-    filter_visible_comments,
-    filter_visible_games,
-)
 from rest_framework import mixins, status
 from rest_framework.decorators import action, api_view
 from rest_framework.exceptions import PermissionDenied
@@ -42,8 +37,11 @@ def annotate_games(queryset, user):
 
 
 class VisibleGamesMixin:
+    def policy(self, model):
+        return policy_of(self.request, model)
+
     def visible_games(self):
-        return filter_visible_games(self.request.user, Game.objects.all())
+        return self.policy(Game).filter_visible()
 
 
 class GameViewSet(VisibleGamesMixin, ModelViewSet):
@@ -77,7 +75,7 @@ class GameViewSet(VisibleGamesMixin, ModelViewSet):
     def get_object(self):
         game = super().get_object()
         if self.action in ("update", "partial_update", "destroy"):
-            if not can_edit_game(self.request.user, game):
+            if not self.policy(Game).has_change_permission(game):
                 raise PermissionDenied(CANNOT_EDIT)
         return game
 
@@ -90,6 +88,8 @@ class GameViewSet(VisibleGamesMixin, ModelViewSet):
         )
 
     def create(self, request, *args, **kwargs):
+        if not self.policy(Game).has_add_permission():
+            raise PermissionDenied
         return self._saved(
             self.get_serializer(data=request.data), status.HTTP_201_CREATED
         )
@@ -129,12 +129,13 @@ class GameFileViewSet(
         return serializer
 
     def perform_create(self, serializer):
-        if not can_edit_game(self.request.user, serializer.validated_data["game"]):
+        rules = self.policy(GameFile)
+        if not rules.has_add_permission(data=serializer.validated_data):
             raise PermissionDenied(CANNOT_EDIT)
         serializer.save()
 
     def perform_destroy(self, game_file):
-        if not can_edit_game(self.request.user, game_file.game):
+        if not self.policy(GameFile).has_delete_permission(game_file):
             raise PermissionDenied(CANNOT_EDIT)
         game_file.delete()
 
@@ -155,10 +156,8 @@ class CommentViewSet(
 
     def get_queryset(self):
         return (
-            filter_visible_comments(
-                self.request.user,
-                Comment.objects.filter(game__in=self.visible_games()),
-            )
+            self.policy(Comment)
+            .filter_visible()
             .select_related("author", "game")
             .prefetch_related("files")
             .order_by("created_at")
@@ -167,8 +166,13 @@ class CommentViewSet(
     def get_serializer(self, *args, **kwargs):
         return super().get_serializer(*args, games=self.visible_games(), **kwargs)
 
+    def perform_create(self, serializer):
+        if not self.policy(Comment).has_add_permission():
+            raise PermissionDenied
+        serializer.save()
+
     def perform_destroy(self, comment):
-        if not can_delete_comment(self.request.user, comment):
+        if not self.policy(Comment).has_delete_permission(comment):
             raise PermissionDenied(
                 "Only its author, the game's contributor and game book editors"
                 " may delete a comment."
@@ -197,7 +201,7 @@ def categories(request):
 
 @api_view(["get"])
 def contributors(request):
-    games = filter_visible_games(request.user, Game.objects.all())
+    games = policy_of(request, Game).filter_visible()
     users = User.objects.filter(id__in=games.values("contributor")).order_by(
         "first_name", "last_name"
     )

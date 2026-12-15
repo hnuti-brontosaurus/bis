@@ -397,7 +397,7 @@ class QuerySearchMixin(DjangoQLSearchMixin):
         # Bulk actions that render their own intermediate page (e.g. the
         # fundraising campaign form) have no `media` in their context.
         if (
-            request.user.can_see_all
+            self.policy(request).may_query_freely()
             and isinstance(response, TemplateResponse)
             and "media" in response.context_data
         ):
@@ -405,14 +405,16 @@ class QuerySearchMixin(DjangoQLSearchMixin):
         return response
 
     def djangoql_search_enabled(self, request):
-        return request.user.can_see_all and super().djangoql_search_enabled(request)
+        return self.policy(
+            request
+        ).may_query_freely() and super().djangoql_search_enabled(request)
 
     def introspect(self, request):
-        if not request.user.can_see_all:
+        if not self.policy(request).may_query_freely():
             raise PermissionDenied
         return super().introspect(request)
 
     def suggestions(self, request):
-        if not request.user.can_see_all:
+        if not self.policy(request).may_query_freely():
             raise PermissionDenied
         return super().suggestions(request)

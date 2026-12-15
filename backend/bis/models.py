@@ -9,10 +9,8 @@ from bis.admin_helpers import get_admin_edit_url
 from bis.email_validation import validate_email
 from bis.helpers import (
     SearchMixin,
-    filter_queryset_with_multiple_or_queries,
     is_validation_paused,
     paused_validation,
-    permission_cache,
 )
 from categories.models import (
     HealthInsuranceCompany,
@@ -24,17 +22,17 @@ from categories.models import (
     RoleCategory,
 )
 from common.abstract_models import BaseAddress, BaseContact
+from common.policies import IS_ADMIN_USER, admin_app_labels, policy
 from common.thumbnails import ThumbnailImageField
 from dateutil.relativedelta import relativedelta
 from dateutil.utils import today
-from django.apps import apps
 from django.contrib import admin, messages
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.models import UserManager
 from django.contrib.gis.db import models as m
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import CASCADE, PROTECT, Index, Q, UniqueConstraint
+from django.db.models import CASCADE, PROTECT, Index, UniqueConstraint
 from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.utils import timezone
@@ -100,10 +98,6 @@ class Location(SearchMixin, m.Model):
 
     def __str__(self):
         return self.name
-
-    @permission_cache
-    def has_edit_permission(self, user):
-        return not user.is_member_only
 
     @admin.display(description="Akce na lokalitě")
     def get_events(self):
@@ -215,10 +209,6 @@ class LocationPhoto(m.Model):
     def __str__(self):
         return basename(self.photo.name)
 
-    @permission_cache
-    def has_edit_permission(self, user):
-        return self.location.has_edit_permission(user)
-
 
 @translate_model
 class LocationContactPerson(BaseContact):
@@ -226,18 +216,10 @@ class LocationContactPerson(BaseContact):
         Location, on_delete=CASCADE, related_name="contact_person"
     )
 
-    @permission_cache
-    def has_edit_permission(self, user):
-        return self.location.has_edit_permission(user)
-
 
 @translate_model
 class LocationPatron(BaseContact):
     location = m.OneToOneField(Location, on_delete=CASCADE, related_name="patron")
-
-    @permission_cache
-    def has_edit_permission(self, user):
-        return self.location.has_edit_permission(user)
 
 
 @translate_model
@@ -406,51 +388,22 @@ class User(SearchMixin, AbstractBaseUser):
         return hasattr(self, "chef")
 
     @cached_property
-    def is_editor(self):
-        """A cookbook editor. The bots are too, but writing needs a chef profile."""
-        return self.is_bot or (self.is_chef and self.chef.is_editor)
-
-    @cached_property
-    def can_see_all(self):
-        return (
-            self.is_superuser
-            or self.is_office_worker
-            or self.is_auditor
-            or self.is_executive
-            or self.is_fundraiser
-        )
-
-    @cached_property
     def is_staff(self):
-        return (
-            self.is_superuser
-            or self.is_office_worker
-            or self.is_auditor
-            or self.is_executive
-            or self.is_education_member
-            or self.is_board_member
-            or self.is_fundraiser
-        )
+        return IS_ADMIN_USER.test(self)
 
     @cached_property
     def is_superuser(self):
         return self.is_director or self.is_admin
 
-    @cached_property
-    def can_save_without_validation(self):
-        return self.is_superuser
-
     def has_perm(self, perm, obj=None):
         return True
 
     def has_module_perms(self, app_label):
-        if self.can_see_all or self.is_board_member:
-            return True
+        return app_label in self._admin_app_labels
 
-        if self.is_education_member:
-            return app_label in ["categories", "bis", "regions", "other"]
-
-        return False
+    @cached_property
+    def _admin_app_labels(self):
+        return admin_app_labels(self)
 
     @property
     def is_anonymous(self):
@@ -689,79 +642,6 @@ class User(SearchMixin, AbstractBaseUser):
             )
         )
 
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        if perm.user.is_education_member:
-            return queryset
-
-        queries = [Q(id=perm.user.id)]  # me
-
-        # Simple-list participations don't count toward "I see this user
-        # because they participated in an event of mine" — the minimal
-        # users created by the simple-list flow stay scoped to that
-        # event's participants endpoint, not the global User list.
-        full_list = "full-list"
-
-        if perm.source != "backend":
-            if perm.user.is_organizer:
-                queries += [
-                    # lidi kolem akci, kde perm.user byl organizer
-                    Q(
-                        participated_in_events__event__other_organizers=perm.user,
-                        participated_in_events__attendance_list_type=full_list,
-                    ),
-                    Q(events_where_was_organizer__other_organizers=perm.user),
-                    Q(
-                        applications__event_registration__event__other_organizers=perm.user
-                    ),
-                ]
-
-        if perm.user.is_board_member:
-            queries += [
-                # lidi kolem akci od clanku kde perm.user je board member
-                Q(
-                    participated_in_events__event__administration_units__board_members=perm.user,
-                    participated_in_events__attendance_list_type=full_list,
-                ),
-                Q(
-                    events_where_was_organizer__administration_units__board_members=perm.user
-                ),
-                Q(
-                    applications__event_registration__event__administration_units__board_members=perm.user
-                ),
-                # clenove meho clanku
-                Q(memberships__administration_unit__board_members=perm.user),
-            ]
-            if perm.source == "backend":
-                # The donor list was folded into the user list, so the donors
-                # the viewer sees bring their users along.
-                queries += [
-                    Q(donor__regional_center_support__board_members=perm.user),
-                    Q(donor__basic_section_support__board_members=perm.user),
-                ]
-        return filter_queryset_with_multiple_or_queries(queryset, queries)
-
-    @permission_cache
-    def has_edit_permission(self, user):
-        if self == user:
-            return True
-        if Membership.objects.filter(
-            user=self, administration_unit__board_members=user
-        ).count():
-            return True
-
-        events = []
-        events += apps.get_model("bis", "Event").objects.filter(
-            registration__applications__user=self
-        )
-        events += apps.get_model("bis", "Event").objects.filter(
-            record__participants=self
-        )
-        events += self.events_where_was_organizer.all()
-        for event in events:
-            if event.has_edit_permission(user, ignore_archived=True):
-                return True
-
     def update_roles(self):
         roles = []
 
@@ -994,14 +874,6 @@ class Membership(m.Model):
                 membership.delete()
                 return HttpResponseRedirect(request.get_full_path())
 
-    @classmethod
-    def filter_queryset(cls, queryset, perm):
-        return queryset.filter(administration_unit__board_members=perm.user)
-
-    @permission_cache
-    def has_edit_permission(self, user):
-        return self.year == today().year and self.user.has_edit_permission(user)
-
     def clean(self):
         if Membership.objects.filter(
             year=self.year,
@@ -1040,16 +912,8 @@ class Qualification(m.Model):
         return f"{self.category} (od {date_format(self.valid_since)} do {date_format(self.valid_till)})"
 
     def clean(self):
-        approved_with = [
-            category.slug for category in self.category.can_be_approved_with.all()
-        ]
-        if not (
-            self.category.slug == "organizer_without_education"
-            or self.approved_by.is_office_worker
-            or self.approved_by.is_superuser
-            or Qualification.user_has_required_qualification(
-                self.approved_by, approved_with
-            )
+        if not policy(self.approved_by, Qualification, "frontend").may_approve(
+            self.category
         ):
             approved_with = " nebo ".join(
                 [str(c) for c in self.category.can_be_approved_with.all()]

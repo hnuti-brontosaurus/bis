@@ -288,3 +288,21 @@ def test_hidden_comment_cannot_be_deleted(contributor, other_user, public_game):
 
     assert response.status_code == 404
     assert Comment.objects.exists()
+
+
+def test_bot_uses_the_apps_only_through_the_mcp(public_game):
+    from api.frontend.tests.conftest import authenticated_client
+    from bis.tests.test_mcp_visibility import make_bot
+    from cookbook.models.chefs import Chef
+
+    bot = make_bot("brontosaurus.bot@gmail.com")
+    Chef.objects.create(user=bot, name="Bot")
+    client = authenticated_client(bot)
+    session = APIClient()
+    session.force_login(bot)
+
+    assert client.get("/api/gamebook/games/").json()["count"] == 0
+    assert client.post("/api/gamebook/games/", {"name": "x"}).status_code == 403
+    assert client.get("/api/cookbook/recipes/").json()["count"] == 0
+    assert client.post("/api/cookbook/ingredients/", {"name": "x"}).status_code == 403
+    assert session.get("/api/nest_boxes/areas/").status_code == 403

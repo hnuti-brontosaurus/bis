@@ -69,6 +69,13 @@ class NestBoxAdmin(PermissionMixin, GISModelAdmin):
     def get_queryset(self, request):
         return super().get_queryset(request).with_is_verified()
 
+    def changelist_view(self, request, extra_context=None):
+        extra_context = {
+            **(extra_context or {}),
+            "replaces_all": self.policy(request).may_import_old_nest_boxes(),
+        }
+        return super().changelist_view(request, extra_context)
+
     def get_urls(self):
         return [
             path(
@@ -81,7 +88,7 @@ class NestBoxAdmin(PermissionMixin, GISModelAdmin):
 
     def import_view(self, request):
         """The import command for those who can't reach the server's shell."""
-        if not request.user.is_superuser:
+        if not self.policy(request).may_import_old_nest_boxes():
             raise PermissionDenied
         form = OldDumpForm(request.POST or None, request.FILES or None)
         report = None

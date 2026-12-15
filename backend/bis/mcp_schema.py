@@ -1,11 +1,12 @@
 """GraphQL schema for BIS MCP tools.
 
-Health data is never exposed. Personal data (names, emails, phones, birthdays,
-addresses, notes) is exposed only to accounts with sees_personal_data_over_mcp, set
-for an LLM provider with a data processing agreement; every other account,
-staff included, sees people as anonymous UserType rows (id, birth year,
-region, memberships, ...). Documents
-and photos that carry personal data are left out for everyone.
+A field reaches the account by its level in `bis.data_sensitivity`, as
+`common.access.Access` decides: secret data (health, documents and photos full
+of personal data) never, personal data (names, emails, phones, birthdays,
+addresses, notes) only with sees_personal_data_over_mcp, set for an LLM
+provider with a data processing agreement. Every other account, staff
+included, sees people as anonymous UserType rows (id, birth year, region,
+memberships, ...).
 
 Filters, ordering and aggregate paths may only touch fields the account can
 see, since matching on a value reveals it as surely as returning it.
@@ -27,7 +28,7 @@ from administration_units.models import (
     AdministrationUnitAddress,
     GeneralMeeting,
 )
-from bis.mcp_access import sees_core_data_over_mcp
+from bis.data_sensitivity import Level, level_of
 from bis.models import (
     Location,
     LocationPhoto,
@@ -37,7 +38,6 @@ from bis.models import (
     User,
     UserAddress,
 )
-from bis.permissions import Permissions
 from categories.models import (
     AdministrationUnitCategory,
     DietCategory,
@@ -61,7 +61,7 @@ from categories.models import (
     RoleCategory,
     TeamRoleCategory,
 )
-from common.sensitivity import Sensitivity
+from common.access import Access, is_core
 from django.conf import settings
 from django.core.exceptions import FieldDoesNotExist, FieldError
 from django.db.models import (
@@ -112,34 +112,37 @@ MAX_ROWS = 1000
 field_type_map[HTMLField] = str
 field_type_map[PhoneNumberField] = str
 
-PERSONAL = "personal"
+
+def access(info):
+    return Access(info.context["request"].user)
 
 
-def visible_sensitivities(user):
-    if user.sees_personal_data_over_mcp:
-        return [Sensitivity.NONE, Sensitivity.PERSONAL]
-    return [Sensitivity.NONE]
+def _model_field(parent_type, field):
+    """(model, field name) of a GraphQL field that shows a model field; its
+    own resolvers mask what they return themselves."""
+    definition = field.extensions.get("strawberry-definition")
+    model = TYPE_MODELS.get(parent_type.name)
+    if model is None or definition is None or definition.base_resolver is not None:
+        return None
+    return model, definition.django_name
 
 
-def personal():
-    return strawberry_django.field(
-        metadata={PERSONAL: True},
-        description="Personal data, not available to every account.",
-    )
-
-
-class _PersonalDataRule(ValidationRule):
-    def enter_field(self, node, *args):
-        field = self.context.get_field_def()
-        definition = field and field.extensions.get("strawberry-definition")
-        if definition and definition.metadata.get(PERSONAL):
-            name = f"{self.context.get_parent_type().name}.{node.name.value}"
-            self.report_error(
-                GraphQLError(
-                    f"{name} is personal data, not available to this account.",
-                    node,
+def _field_level_rule(rules):
+    class _FieldLevelRule(ValidationRule):
+        def enter_field(self, node, *args):
+            field = self.context.get_field_def()
+            shown = field and _model_field(self.context.get_parent_type(), field)
+            if shown and not rules.sees_field(*shown):
+                name = f"{self.context.get_parent_type().name}.{node.name.value}"
+                level = level_of(*shown).value
+                self.report_error(
+                    GraphQLError(
+                        f"{name} is {level} data, not available to this account.",
+                        node,
+                    )
                 )
-            )
+
+    return _FieldLevelRule
 
 
 class _CoreDataRule(ValidationRule):
@@ -157,10 +160,9 @@ class _CoreDataRule(ValidationRule):
 
 class AccessRules(SchemaExtension):
     def on_operation(self):
-        user = self.execution_context.context["request"].user
-        if not user.sees_personal_data_over_mcp:
-            self.execution_context.validation_rules += (_PersonalDataRule,)
-        if not sees_core_data_over_mcp(user):
+        rules = Access(self.execution_context.context["request"].user)
+        self.execution_context.validation_rules += (_field_level_rule(rules),)
+        if not rules.sees_core_data:
             self.execution_context.validation_rules += (_CoreDataRule,)
         yield
 
@@ -224,15 +226,15 @@ class RegionType:
     ],
 )
 class UserType:
-    office_workers_note: auto = personal()
-    first_name: auto = personal()
-    last_name: auto = personal()
-    nickname: auto = personal()
-    birth_name: auto = personal()
-    vokativ: auto = personal()
-    phone: auto = personal()
-    email: auto = personal()
-    birthday: auto = personal()
+    office_workers_note: auto
+    first_name: auto
+    last_name: auto
+    nickname: auto
+    birth_name: auto
+    vokativ: auto
+    phone: auto
+    email: auto
+    birthday: auto
     health_insurance_company: HealthInsuranceCompanyType | None
     pronoun: PronounCategoryType | None
     roles: list[RoleCategoryType]
@@ -257,9 +259,9 @@ class UserType:
 @strawberry_django.type(UserAddress, fields=["region"])
 class UserAddressType:
     region: RegionType | None
-    street: auto = personal()
-    city: auto = personal()
-    zip_code: auto = personal()
+    street: auto
+    city: auto
+    zip_code: auto
 
 
 @strawberry_django.type(UserTag, exclude=["users"])
@@ -283,14 +285,14 @@ class QualificationType:
 
 @strawberry_django.type(QualificationNote, exclude=["education_members_note"])
 class QualificationNoteType:
-    education_members_note: auto = personal()
+    education_members_note: auto
     user: UserType
     created_by: UserType
 
 
 @strawberry_django.type(OfferedHelp, exclude=["info"])
 class OfferedHelpType:
-    info: auto = personal()
+    info: auto
     user: UserType
     programs: list[EventProgramCategoryType]
     organizer_roles: list[OrganizerRoleCategoryType]
@@ -344,8 +346,8 @@ class AdministrationSubUnitAddressType:
     exclude=["gps_location", "phone", "email", "_history"],
 )
 class AdministrationSubUnitType:
-    phone: auto = personal()
-    email: auto = personal()
+    phone: auto
+    email: auto
     main_leader: UserType
     sub_leaders: list[UserType]
     address: AdministrationSubUnitAddressType | None
@@ -366,8 +368,8 @@ class AdministrationSubUnitType:
     ],
 )
 class AdministrationUnitType:
-    phone: auto = personal()
-    email: auto = personal()
+    phone: auto
+    email: auto
     category: AdministrationUnitCategoryType
     chairman: UserType | None
     vice_chairman: UserType | None
@@ -421,8 +423,8 @@ class ReplyType:
 
 @strawberry_django.type(EventFeedback, exclude=["name", "email"])
 class EventFeedbackType:
-    name: auto = personal()
-    email: auto = personal()
+    name: auto
+    email: auto
     event: EventType
     user: UserType | None
     replies: list[ReplyType]
@@ -430,7 +432,7 @@ class EventFeedbackType:
 
 @strawberry_django.type(EventFinance, exclude=["bank_account_number", "budget"])
 class EventFinanceType:
-    bank_account_number: auto = personal()
+    bank_account_number: auto
     grant_category: GrantCategoryType | None
 
 
@@ -452,10 +454,10 @@ class EventPropagationImageType:
     ],
 )
 class EventPropagationType:
-    organizers: auto = personal()
-    contact_name: auto = personal()
-    contact_phone: auto = personal()
-    contact_email: auto = personal()
+    organizers: auto
+    contact_name: auto
+    contact_phone: auto
+    contact_email: auto
     diets: list[DietCategoryType]
     images: list[EventPropagationImageType]
 
@@ -468,8 +470,7 @@ class VIPEventPropagationType:
 def _answer_visible(info, question):
     """Answers are shown only once their question is classified, see
     common/sensitivity.py."""
-    user = info.context["request"].user
-    return question.sensitivity in visible_sensitivities(user)
+    return question.sensitivity in access(info).answer_sensitivities
 
 
 @strawberry_django.type(Answer, fields=["id", "application"])
@@ -502,9 +503,9 @@ class QuestionnaireType:
 @strawberry_django.type(EventApplicationAddress, fields=["region"])
 class EventApplicationAddressType:
     region: RegionType | None
-    street: auto = personal()
-    city: auto = personal()
-    zip_code: auto = personal()
+    street: auto
+    city: auto
+    zip_code: auto
 
 
 @strawberry_django.type(
@@ -518,13 +519,13 @@ class EventApplicationAddressType:
     ],
 )
 class EventApplicationType:
-    applicant_note: auto = personal()
-    first_name: auto = personal()
-    last_name: auto = personal()
-    nickname: auto = personal()
-    phone: auto = personal()
-    email: auto = personal()
-    birthday: auto = personal()
+    applicant_note: auto
+    first_name: auto
+    last_name: auto
+    nickname: auto
+    phone: auto
+    email: auto
+    birthday: auto
     event_registration: EventRegistrationType
     user: UserType | None
     pronoun: PronounCategoryType | None
@@ -559,7 +560,7 @@ class EventRecordType:
     Event, exclude=["organizers_note", "_import_id", "_search_field"]
 )
 class EventType:
-    organizers_note: auto = personal()
+    organizers_note: auto
     location: LocationType | None
     category: EventCategoryType
     group: EventGroupCategoryType
@@ -590,9 +591,9 @@ class EventType:
     ],
 )
 class OpportunityType:
-    contact_name: auto = personal()
-    contact_phone: auto = personal()
-    contact_email: auto = personal()
+    contact_name: auto
+    contact_phone: auto
+    contact_email: auto
     category: OpportunityCategoryType
     priority: OpportunityPriorityType
     location: LocationType
@@ -611,7 +612,7 @@ class PledgeType:
 
 @strawberry_django.type(Donation, exclude=["info", "_variable_symbol", "_import_id"])
 class DonationType:
-    info: auto = personal()
+    info: auto
     donor: DonorType | None
     pledge: PledgeType | None
     donation_source: DonationSourceCategoryType
@@ -619,7 +620,7 @@ class DonationType:
 
 @strawberry_django.type(DonorEvent, exclude=["fundraisers_note"])
 class DonorEventType:
-    fundraisers_note: auto = personal()
+    fundraisers_note: auto
     user: UserType
     event_type: DonorEventCategoryType
     campaign: FundraisingCampaignType | None
@@ -635,7 +636,7 @@ class DonorEventType:
     ],
 )
 class DonorType:
-    fundraisers_note: auto = personal()
+    fundraisers_note: auto
     user: UserType
     regional_center_support: AdministrationUnitType | None
     basic_section_support: AdministrationUnitType | None
@@ -659,9 +660,9 @@ CORE_DATASETS = {
 }
 DATASETS = dict(CORE_DATASETS)
 
-# Model -> function(request, queryset) giving the rows the account may see, for
-# models whose access rules are not `bis.permissions.Permissions`.
-VISIBILITY = {}
+# Model -> function(queryset) adding what a root's rows need besides their
+# fields, applied after `Access.rows`.
+ANNOTATIONS = {}
 
 # Computed fields usable in aggregate paths; each maps to a coarse ORM
 # expression so the underlying personal column itself is never grouped on.
@@ -680,63 +681,41 @@ MASKED_ANSWERS = {
 DATE_TRANSFORMS = {"year", "iso_year", "quarter", "month", "week", "week_day", "day"}
 
 
-# Everyone signed in may query these; the rest is core BIS data, for the
-# accounts `sees_core_data_over_mcp` admits. Units and regions are public, so
-# an app's row may name them, but listing them is a core root all the same.
-OPEN_APP_LABELS = {
-    "gamebook",
-    "gamebook_categories",
-    "cookbook",
-    "cookbook_categories",
-    "nest_boxes",
-}
-OPEN_MODELS = {AdministrationUnit, AdministrationUnitCategory, Region}
+def _permitted(info, model):
+    rules = access(info)
+    if model in CORE_DATASETS.values() and not rules.sees_core_data:
+        # Units are open where an app's row names them, but listing them is
+        # a core root all the same.
+        raise PermissionError(
+            f"{model._meta.verbose_name_plural} are core BIS data, "
+            "not available to this account."
+        )
+    queryset = rules.filter_visible(model)
+    return ANNOTATIONS.get(model, lambda rows: rows)(queryset)
 
 
-def is_core(model):
-    return model._meta.app_label not in OPEN_APP_LABELS and model not in OPEN_MODELS
-
-
-def _require_open(model, user):
-    if is_core(model) and not sees_core_data_over_mcp(user):
+def _require_open(model, rules):
+    if not rules.allows_model(model):
         raise ValueError(
             f"{model._meta.verbose_name_plural} are core BIS data, "
             "not available to this account."
         )
 
 
-def _permitted(info, model):
-    user = info.context["request"].user
-    if model in CORE_DATASETS.values() and not sees_core_data_over_mcp(user):
-        raise PermissionError(
-            f"{model._meta.verbose_name_plural} are core BIS data, "
-            "not available to this account."
-        )
-    queryset = model.objects.all()
-    if model in VISIBILITY:
-        return VISIBILITY[model](info.context["request"], queryset)
-    if user.is_bot:
-        # Bots have no roles, so per-user Permissions filtering would hide
-        # everything; the bot account gets full read visibility instead.
-        return queryset
-    return Permissions(user, model, "backend").filter_queryset(queryset)
+def _visible(model, name, rules):
+    return name in EXPOSED_FIELDS.get(model, ()) and rules.sees_field(model, name)
 
 
-def _visible(model, name, user):
-    fields = EXPOSED_FIELDS.get(model, {})
-    return name in fields and (not fields[name] or user.sees_personal_data_over_mcp)
-
-
-def _check_lookup(model, lookup, user):
+def _check_lookup(model, lookup, rules):
     """Allow a filter or ordering only along fields the account can see."""
     field = None
     for part in lookup.split("__"):
-        if _visible(model, part, user):
+        if _visible(model, part, rules):
             field = model._meta.get_field(part)
             if not field.is_relation:
                 return
             model = field.related_model
-            _require_open(model, user)
+            _require_open(model, rules)
         elif field and field.get_lookup(part):
             return
         else:
@@ -747,7 +726,7 @@ def _apply_filters(info, queryset, filters):
     if not filters:
         return queryset
     for lookup in filters:
-        _check_lookup(queryset.model, lookup, info.context["request"].user)
+        _check_lookup(queryset.model, lookup, access(info))
     try:
         return queryset.filter(**filters)
     except (FieldError, TypeError, ValueError) as e:
@@ -759,7 +738,7 @@ def list_rows(info, dataset, filters, ordering, limit, offset):
     queryset = _apply_filters(info, _permitted(info, model), filters)
     if ordering:
         for lookup in ordering:
-            _check_lookup(model, lookup.removeprefix("-"), info.context["request"].user)
+            _check_lookup(model, lookup.removeprefix("-"), access(info))
         queryset = queryset.order_by(*ordering)
     if info.context.get("_export"):
         from xlsx_export.export import EXPORT_SERIALIZERS
@@ -782,18 +761,28 @@ def _django_types(schema):
 
 
 def _exposed_fields(schema):
-    exposed = {}
-    for _, type_, model in _django_types(schema):
-        # value: whether the field is personal data
-        exposed[model] = {
-            field.django_name: bool(field.metadata.get(PERSONAL))
+    return {
+        model: {
+            field.django_name
             for field in type_.__strawberry_definition__.fields
             if field.base_resolver is None
         }
-    return exposed
+        for _, type_, model in _django_types(schema)
+    }
 
 
-def _aggregate_expression(model, path, user):
+def _describe_personal_fields(schema):
+    """The SDL the `schema` tool prints marks the fields that need personal
+    data access, so an LLM without it does not ask for them."""
+    for name, _, _ in _django_types(schema):
+        graphql_type = schema._schema.type_map[name]
+        for field in graphql_type.fields.values():
+            shown = _model_field(graphql_type, field)
+            if shown and level_of(*shown) == Level.PERSONAL:
+                field.description = "Personal data, not available to every account."
+
+
+def _aggregate_expression(model, path, rules):
     """Translate a `__`-separated aggregate path into an ORM expression,
     allowing only fields the account can see, so grouping cannot reveal hidden
     values."""
@@ -812,10 +801,8 @@ def _aggregate_expression(model, path, user):
                     f"Invalid path {path}: unsupported lookup after {part}"
                 )
             sensitivity = "__".join([*parts[:index], question, "sensitivity", "in"])
-            return Case(
-                When(**{sensitivity: visible_sensitivities(user)}, then=F(path))
-            )
-        if not _visible(model, part, user):
+            return Case(When(**{sensitivity: rules.answer_sensitivities}, then=F(path)))
+        if not _visible(model, part, rules):
             raise ValueError(f"Invalid path {path}: {part} is not exposed")
         try:
             field = model._meta.get_field(part)
@@ -823,7 +810,7 @@ def _aggregate_expression(model, path, user):
             raise ValueError(f"Invalid path {path}: {part} is not a model field")
         if field.is_relation:
             model = field.related_model
-            _require_open(model, user)
+            _require_open(model, rules)
             continue
         if not rest or isinstance(field, JSONField):
             return F(path)
@@ -846,21 +833,17 @@ def _jsonable(value):
 # only here, and only through this module: importing one of them first would
 # meet this module half-initialised.
 from cookbook.mcp_schema import DATASETS as COOKBOOK_DATASETS  # noqa: E402
-from cookbook.mcp_schema import VISIBILITY as COOKBOOK_VISIBILITY  # noqa: E402
 from cookbook.mcp_schema import Query as CookbookQuery  # noqa: E402
 from gamebook.mcp_schema import DATASETS as GAME_BOOK_DATASETS  # noqa: E402
-from gamebook.mcp_schema import VISIBILITY as GAME_BOOK_VISIBILITY  # noqa: E402
 from gamebook.mcp_schema import Query as GamebookQuery  # noqa: E402
+from nest_boxes.mcp_schema import ANNOTATIONS as NEST_BOXES_ANNOTATIONS  # noqa: E402
 from nest_boxes.mcp_schema import DATASETS as NEST_BOXES_DATASETS  # noqa: E402
-from nest_boxes.mcp_schema import VISIBILITY as NEST_BOXES_VISIBILITY  # noqa: E402
 from nest_boxes.mcp_schema import Query as NestBoxesQuery  # noqa: E402
 
 for app_datasets in (GAME_BOOK_DATASETS, COOKBOOK_DATASETS, NEST_BOXES_DATASETS):
     assert not set(app_datasets) & set(DATASETS), "dataset names must be unique"
     DATASETS.update(app_datasets)
-VISIBILITY.update(GAME_BOOK_VISIBILITY)
-VISIBILITY.update(COOKBOOK_VISIBILITY)
-VISIBILITY.update(NEST_BOXES_VISIBILITY)
+ANNOTATIONS.update(NEST_BOXES_ANNOTATIONS)
 
 Dataset = strawberry.enum(
     Enum("Dataset", {name.upper(): name for name in DATASETS}),
@@ -1025,11 +1008,11 @@ class CoreQuery:
         once per related item.
         """
         model = DATASETS[dataset.value]
-        user = info.context["request"].user
+        rules = access(info)
         queryset = _apply_filters(info, _permitted(info, model), filters)
         group_by = group_by or []
         groups = {
-            f"group{i}": _aggregate_expression(model, path, user)
+            f"group{i}": _aggregate_expression(model, path, rules)
             for i, path in enumerate(group_by)
         }
         functions = {
@@ -1043,7 +1026,7 @@ class CoreQuery:
         for name, (function, paths) in functions.items():
             for i, path in enumerate(paths or []):
                 aggregates[f"{name}{i}"] = function(
-                    _aggregate_expression(model, path, user)
+                    _aggregate_expression(model, path, rules)
                 )
                 requested[f"{name}{i}"] = (name, path)
 
@@ -1079,3 +1062,4 @@ schema = strawberry.Schema(
 
 EXPOSED_FIELDS = _exposed_fields(schema)
 TYPE_MODELS = {name: model for name, _, model in _django_types(schema)}
+_describe_personal_fields(schema)
