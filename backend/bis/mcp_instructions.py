@@ -81,8 +81,8 @@ def _capabilities(user):
         (access.reads_logs, "Application logs (`logs`): superusers."),
         (
             policy(user, Location, "mcp").may_merge() and access.sees_core_data,
-            "Merge duplicate event locations (`merge_locations`): superusers "
-            "with core BIS data.",
+            "Merge duplicate event locations and rename them (`merge_locations`): "
+            "superusers with core BIS data.",
         ),
         (
             games.has_add_permission(),

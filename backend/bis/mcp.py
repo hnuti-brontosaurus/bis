@@ -20,6 +20,7 @@ from bis.models import Location, User
 from common.access import Access
 from common.policies import policy
 from django.conf import settings
+from django.db import transaction
 from django.utils.text import get_valid_filename
 from mcp_server import MCPToolset
 from mcp_server.djangomcp import django_request_ctx, global_mcp_server
@@ -197,9 +198,14 @@ class BISTools(MCPToolset):
             return f"Error: {type(e).__name__}: {e}"
 
     def merge_locations(
-        self, keep_id: int, merge_ids: list[int], validate_only: bool = False
+        self,
+        keep_id: int,
+        merge_ids: list[int] | None = None,
+        name: str | None = None,
+        validate_only: bool = False,
     ) -> dict | str:
-        """Merge duplicate event locations (lokality) into one. Superusers only.
+        """Merge duplicate event locations (lokality) into one, or rename one.
+        Superusers only.
 
         The events, opportunities, photos, contact person and patron of the
         merged locations move to the kept one, which also takes any field it
@@ -210,7 +216,8 @@ class BISTools(MCPToolset):
         Args:
             keep_id: The location that stays.
             merge_ids: The locations merged into it and deleted.
-            validate_only: Only check the ids and say what would be merged.
+            name: A new name for the kept location, at most 63 characters.
+            validate_only: Only check the ids and say what would be done.
 
         Returns:
             The kept location and the merged ones, with their event counts.
@@ -223,11 +230,14 @@ class BISTools(MCPToolset):
         except PermissionError as e:
             return f"Error: {e}"
 
-        merge_ids = list(dict.fromkeys(merge_ids))
-        if not merge_ids:
-            return "Error: name at least one location to merge."
+        merge_ids = list(dict.fromkeys(merge_ids or []))
+        name = name and name.strip()
+        if not merge_ids and not name:
+            return "Error: name locations to merge or a new name."
         if keep_id in merge_ids:
             return "Error: keep_id cannot be among merge_ids."
+        if name and len(name) > Location._meta.get_field("name").max_length:
+            return "Error: the name is longer than 63 characters."
         locations = Location.objects.in_bulk([keep_id, *merge_ids])
         missing = [pk for pk in [keep_id, *merge_ids] if pk not in locations]
         if missing:
@@ -245,7 +255,12 @@ class BISTools(MCPToolset):
         others = [locations[pk] for pk in merge_ids]
         merged = [described(location) for location in others]
         if not validate_only:
-            kept.merge(others)
+            with transaction.atomic():
+                if others:
+                    kept.merge(others)
+                if name:
+                    kept.name = name
+                    kept.save()
             logger.info(
                 "Merged locations over MCP",
                 extra={"data": {"kept": keep_id, "merged": merge_ids}},
@@ -254,6 +269,7 @@ class BISTools(MCPToolset):
             "validate_only": validate_only,
             "kept": described(kept),
             "merged": merged,
+            **({"new_name": name} if validate_only and name else {}),
         }
 
     def api_token(self) -> dict:

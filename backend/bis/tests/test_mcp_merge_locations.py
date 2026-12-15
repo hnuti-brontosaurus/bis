@@ -63,3 +63,16 @@ def test_unknown_or_kept_ids_are_refused():
 
     assert tools(bot).merge_locations(kept.id, [kept.id]).startswith("Error")
     assert tools(bot).merge_locations(kept.id, [0]).startswith("Error")
+
+
+@pytest.mark.django_db
+def test_renames_with_or_without_a_merge():
+    kept, duplicate = (Location.objects.create(name=name) for name in "AB")
+    bot = make_bot("brontosaurus.bot@gmail.com")
+
+    tools(bot).merge_locations(kept.id, [duplicate.id], name="Lednice")
+    tools(bot).merge_locations(kept.id, name=" Zámek Lednice ")
+
+    kept.refresh_from_db()
+    assert kept.name == "Zámek Lednice"
+    assert not Location.objects.filter(id=duplicate.id).exists()
