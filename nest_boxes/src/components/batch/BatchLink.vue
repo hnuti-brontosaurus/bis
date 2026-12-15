@@ -4,6 +4,7 @@ import { useRouter } from "vue-router"
 import { NButton, useMessage } from "naive-ui"
 
 import AppIcon from "@/components/app/AppIcon.vue"
+import { APP_PATH } from "@/config.js"
 import { linkRoute } from "@/data/manage.js"
 
 const props = defineProps({
@@ -11,12 +12,16 @@ const props = defineProps({
   areaName: { type: String, required: true },
 })
 
+// budky.brontosaurus.cz redirects to /budky/ on the production host
+const PUBLIC_URL =
+  import.meta.env.VITE_ENVIRONMENT === "prod"
+    ? "https://budky.brontosaurus.cz"
+    : window.location.origin + APP_PATH
+
 const message = useMessage()
 const router = useRouter()
 const url = computed(
-  () =>
-    window.location.origin +
-    router.resolve(linkRoute(props.token, props.areaName)).href,
+  () => PUBLIC_URL + router.resolve(linkRoute(props.token, props.areaName)).fullPath,
 )
 
 const copy = async () => {

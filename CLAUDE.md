@@ -825,6 +825,11 @@ mockups in `mockups/`). It shares no code with the extras.
 - **npm, not yarn.** It runs on `node:26-alpine`, which no longer ships yarn,
   so the lockfile is `package-lock.json` and the entrypoint runs `npm install`.
 - **Dev port 3003** (`bis-nest-boxes`); 3002 is often taken on the host.
+- **budky.brontosaurus.cz** is only a 302 to `bis.brontosaurus.cz/budky/`,
+  set up on the main website's host (Gransy DNS wildcard), not in the cluster:
+  the app stays on the BIS origin for its session cookie and service worker.
+  Production links that people copy or get by email use the short domain
+  (`NEST_BOXES_URL` in settings, `PUBLIC_URL` in `BatchLink.vue`).
 - **Login** is the Django session that every BIS login creates
   (`django_login` in `api/auth/views.py`), the same thing the MCP OAuth flow
   relies on, so the SPA keeps no token of its own. The axios client sends

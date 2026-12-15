@@ -23,6 +23,12 @@ DEBUG = ENVIRONMENT in (
 
 FULL_HOSTNAME = environ["FULL_HOSTNAME"]
 ALLOWED_HOSTS = environ["ALLOWED_HOSTS"].split(",")
+# budky.brontosaurus.cz redirects to /budky/ on the production host
+NEST_BOXES_URL = (
+    "https://budky.brontosaurus.cz"
+    if ENVIRONMENT == "prod"
+    else f"{FULL_HOSTNAME}/budky"
+)
 
 # linux
 # sudo apt-get install binutils libproj-dev gdal-bin

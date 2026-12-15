@@ -45,7 +45,7 @@ def want_to_hang(data):
 
 
 def batch_url(batch):
-    return f"{settings.FULL_HOSTNAME}/budky/obchuzka/{batch.pk}/"
+    return f"{settings.NEST_BOXES_URL}/obchuzka/{batch.pk}/"
 
 
 def open_batches_reminder():
