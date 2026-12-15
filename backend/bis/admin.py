@@ -188,6 +188,15 @@ class LocationAdmin(PermissionMixin, ModelAdmin):
 
     readonly_fields = ("get_events",)
 
+    def get_search_results(self, request, queryset, search_term):
+        queryset, may_have_duplicates = super().get_search_results(
+            request, queryset, search_term
+        )
+        # The locations imported without GPS are history: picked for a new
+        # event, one would be given coordinates and duplicate a location that
+        # has them. Their own pages still open from their events.
+        return queryset.exclude(gps_location=None), may_have_duplicates
+
     def get_actions(self, request):
         actions = super().get_actions(request)
         if not self.policy(request).may_merge():

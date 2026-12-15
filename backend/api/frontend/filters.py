@@ -33,6 +33,9 @@ class EventFilter(django_filters.FilterSet):
 
 class LocationFilter(django_filters.FilterSet):
     id = NumberInFilter()
+    has_gps = django_filters.BooleanFilter(
+        field_name="gps_location", lookup_expr="isnull", exclude=True
+    )
 
     class Meta:
         model = Location

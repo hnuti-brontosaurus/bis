@@ -229,7 +229,7 @@ export const SelectLocation = forwardRef<
                     getLabel={location => location.name}
                     getValue={location => String(location.id)}
                     placeholder="Název"
-                    search={api.endpoints.readLocations}
+                    search={api.endpoints.searchLocations}
                     ref={ref}
                     colorTheme={colorTheme}
                   />

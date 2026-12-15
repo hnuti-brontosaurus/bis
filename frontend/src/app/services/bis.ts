@@ -400,16 +400,15 @@ export const api = createApi({
         { type: 'Location' as const, id: 'LOCATION_LIST' },
       ],
     }),
-    readLocations: build.query<
-      PaginatedList<Location>,
-      { id?: number[]; search?: string }
-    >({
-      queryFn: fetchAllPages<{ id?: number[]; search?: string }>({
+    // Only locations with GPS can be picked: one imported without GPS would
+    // be given coordinates and duplicate a location that has them.
+    searchLocations: build.query<PaginatedList<Location>, { search?: string }>({
+      queryFn: fetchAllPages<{ search?: string }>({
         buildArgs: ({ page, pageSize, arg }) => ({
           url: `frontend/locations/`,
           params: {
-            id: arg.id?.join?.(','),
             search: arg.search,
+            has_gps: true,
             page,
             page_size: pageSize,
           },
