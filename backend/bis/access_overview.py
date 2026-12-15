@@ -162,14 +162,18 @@ PERSONAS = [
     Persona("superuser", "Superuser", "Ředitel a správci BISu.", frozenset({"admin"})),
     Persona(
         "bot",
-        "Bot",
-        "Účet AI asistenta bez rolí, bez smlouvy o zpracování osobních údajů.",
+        "Bot superuser",
+        "Účet AI asistenta s rolí správce BISu, bez smlouvy o zpracování "
+        "osobních údajů. Smí jen přes MCP.",
+        frozenset({"admin"}),
         is_bot=True,
     ),
     Persona(
         "bot_personal",
-        "Bot se smlouvou",
-        "Bot, jehož poskytovatel AI má smlouvu o zpracování osobních údajů.",
+        "Bot kanceláře se smlouvou",
+        "Účet AI asistenta s rolí kanceláře, jehož poskytovatel AI má smlouvu o "
+        "zpracování osobních údajů. Smí jen přes MCP.",
+        frozenset({"office_worker"}),
         is_bot=True,
         sees_personal_data=True,
     ),

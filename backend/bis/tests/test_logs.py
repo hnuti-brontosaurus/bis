@@ -256,11 +256,9 @@ def test_search_groups(stored):
 
 @pytest.mark.parametrize(
     "is_superuser,is_bot,allowed",
-    [(False, False, False), (True, False, True), (False, True, True)],
+    [(False, False, False), (True, False, True), (False, True, False)],
 )
-def test_mcp_logs_are_for_superusers_and_the_bot(
-    stored, settings, is_superuser, is_bot, allowed
-):
+def test_mcp_logs_are_for_superusers(stored, settings, is_superuser, is_bot, allowed):
     settings.LOG_DIR = stored
     user = SimpleNamespace(
         id=1, is_authenticated=True, is_superuser=is_superuser, is_bot=is_bot

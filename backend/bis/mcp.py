@@ -11,6 +11,7 @@ A second tool reads the application logs, see bis/logs.py.
 import logging
 from concurrent.futures import ThreadPoolExecutor
 
+from api.api_token import issue as issue_api_token
 from bis import logs as log_files
 from bis.background import closes_db_connection
 from bis.mcp_instructions import instructions_for
@@ -130,7 +131,7 @@ class BISTools(MCPToolset):
         offset: int = 0,
         tracebacks: bool = False,
     ) -> list | str:
-        """Search the BIS application logs. Superusers and the bot only.
+        """Search the BIS application logs. Superusers only.
 
         Each record has: time, level, logger, message, request_id, user_id,
         duration (seconds), data (a dict), traceback. People appear by id only.
@@ -168,7 +169,7 @@ class BISTools(MCPToolset):
             A list of records, or of groups with their `count`.
         """
         if not Access(self.request.user).reads_logs:
-            return "Error: logs are available to superusers and bots only."
+            return "Error: logs are available to superusers only."
 
         parameters = {
             "since": since,
@@ -192,6 +193,34 @@ class BISTools(MCPToolset):
         except Exception as e:
             logger.exception("Failed MCP logs search")
             return f"Error: {type(e).__name__}: {e}"
+
+    def api_token(self) -> dict:
+        """A token for the REST APIs of the game book, cookbook and nest boxes,
+        valid for 60 minutes, for when you can run code with network access:
+        that is how files are uploaded (a game's files, recipe photos, nest
+        box check photos), and any other call of those APIs works too. It acts
+        as this account, with the same rights as the other tools. If your
+        environment cannot reach the server, ask the user to upload the file
+        in the app instead.
+
+        Send it as `Authorization: Bearer <token>`. The endpoints are in the
+        OpenAPI schema at /api/schema/. Uploads:
+        - POST /api/gamebook/game_files/, multipart: game (the game's id), file.
+          DELETE /api/gamebook/game_files/<id>/ removes one.
+        - POST /api/cookbook/recipe_photos/, JSON: parent_id (the recipe's id),
+          order (0 is the cover; after the recipe's last photo to append),
+          photo ("data:image/jpeg;filename=photo.jpg;base64,<data>").
+          recipe_ingredient_photos, recipe_step_photos and recipe_tip_photos
+          take the row's id as parent_id the same way.
+        - POST /api/nest_boxes/check_photos/, JSON: parent_id (the check's id),
+          order, photo as above.
+        """
+        token = issue_api_token(self.request.user)
+        return {
+            "token": token.token,
+            "expires": token.expires.isoformat(),
+            "base_url": settings.FULL_HOSTNAME,
+        }
 
     def _export_recipient(self, export_to):
         user = self.request.user

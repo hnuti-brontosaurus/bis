@@ -34,8 +34,8 @@ Writes (an editor writes as one only with a chef profile):
 
 from common.policies import (
     EVERYONE,
-    IS_BOT,
     IS_SIGNED_IN,
+    IS_SUPERUSER,
     AppPolicy,
     Grant,
     label,
@@ -67,8 +67,8 @@ HIDDEN_AUTHORS = {
 }
 
 IS_CHEF = Grant(lambda user: user.is_authenticated and user.is_chef)
-# The bots are editors too, but writing needs a chef profile.
-IS_COOKBOOK_EDITOR = IS_BOT | Grant(
+# Superusers are editors too, but writing needs a chef profile.
+IS_COOKBOOK_EDITOR = IS_SUPERUSER | Grant(
     lambda user: IS_CHEF.test(user) and user.chef.is_editor
 )
 IS_EDITING_CHEF = Grant(

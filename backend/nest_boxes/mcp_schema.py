@@ -3,7 +3,7 @@
 Import it only through `bis.mcp_schema`, see the note there.
 
 Box locations are not public, so the list roots show only the areas the
-account manages (`nest_boxes.policies`); a bot manages every area. The
+account manages (`nest_boxes.policies`). The
 statistics roots are the public figures of /budky/statistiky/, for everyone.
 
 A box moved to another area keeps its past batches and their checks, so the

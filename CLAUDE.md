@@ -425,9 +425,11 @@ it (whose recipe a create makes, which recipe a photo goes to); the admin is
 the superusers' tool, outside those rules (`can_admin_edit = False` keeps it
 read-only).
 
-Bots have no roles and act only through the MCP: there they see every BIS row
-and what the apps' rules give them (they are editors and budkaři); anywhere
-else only their own user and nothing they may do. They still sign in to the
+A bot (`is_bot`) acts only through the MCP, where its roles decide what it
+may do, as anyone's do: the Brontobot is a superuser (`bis_administrators`), the
+chatbot an office worker (migration `bis/0068`). No rule names bots, except
+`IS_ADMIN_USER`, which keeps them out of the admin, and the export recipient.
+Anywhere else a bot sees only its own user and may do nothing. They still sign in to the
 frontend, since connecting the MCP is a login at `/login` as the bot, whose
 page loads `whoami` and the user's own row before following `next` to
 `/o/authorize/`.
@@ -484,12 +486,13 @@ and internal data — until the data processing agreements are in place.
 Everyone else gets the game book, cookbook and
 nest boxes by those apps' own rules: `AccessRules` rejects any field returning
 a core type, and `_require_open` any filter or aggregate path walking into a
-core model, so a game's contributor or a nest box check's author is out of
-reach. Units and regions are public and stay open where an app's row names
+core model, so a nest box check's author is out of reach; a game's
+contributor and a comment's author are public, named by `contributorName` /
+`authorName` as the site names them (`gamebook.models.public_name`). Units and regions are public and stay open where an app's row names
 them. What an account may
 see depends on the data processing agreement behind its LLM, so it is set per user by two flags in
-the user admin's "Interní data" (superusers only): `is_bot` (no roles, sees
-every row over the MCP and only itself elsewhere, no inbox) and `sees_personal_data_over_mcp`. The Brontobot (ollama,
+the user admin's "Interní data" (superusers only): `is_bot` (acts by its roles
+only over the MCP, only itself elsewhere, no inbox) and `sees_personal_data_over_mcp`. The Brontobot (ollama,
 no DPA) has only `is_bot`, the chatbot (business ChatGPT with a DPA) both.
 
 - **Health data** is never exposed: `health_issues` / `behaviour_issues` are not
@@ -552,8 +555,7 @@ no DPA) has only `is_bot`, the chatbot (business ChatGPT with a DPA) both.
   `bis/mcp_schema.py` merges; import those modules only through it) and their
   write tools in `<app>/mcp.py` (autodiscovered `MCPToolset`s, every tool
   prefixed with the app). Their rows follow the app's own rules, which its
-  policy applies to the `"mcp"` source, not BIS roles; the bots are game book and cookbook editors and manage every
-  nest box area (a bot still needs a chef profile to write recipes). The nest
+  policy applies to the `"mcp"` source. The nest
   box statistics roots are the public figures, for everyone. Nest box tools
   manage, they never stand in for a volunteer: checks are entered in the app,
   the tools only correct and confirm them. A relation that can reach a row the account may not see (a
@@ -565,6 +567,18 @@ no DPA) has only `is_bot`, the chatbot (business ChatGPT with a DPA) both.
   their app's REST viewsets as the MCP user (`APIRequestFactory` +
   `force_authenticate`). Every tool has `validate_only`. Games and recipes are created
   private; the docstrings tell the model to publish only when asked.
+- Files are not passed through tools: `api_token` (`api/api_token.py`) issues
+  a 60-minute OAuth access token of scope `api`, which the LLM sends as
+  `Bearer` to the apps' REST APIs from its own code sandbox. `api` is not in
+  `OAUTH2_PROVIDER["SCOPES"]`, so no OAuth client can ask for it, and `/mcp`
+  refuses it (`MCPAuthentication`); the MCP's own tokens never expire, so
+  they must not work on REST. `APITokenAuthentication` marks the request
+  `via_mcp`, so the `"mcp"` policies apply, and refuses any view outside
+  `api.gamebook`, `api.cookbook`, `api.nest_boxes`: those are made for
+  anonymous readers, so nothing in them needs masking. Opening a core
+  endpoint would first need its response fields checked against
+  `data_sensitivity`, since REST has no `AccessRules`. Free claude.ai has no
+  network in its sandbox, so those users upload in the apps.
 
 ### Public docs
 `/docs/` is a public landing page linking the docs pages: Django templates in
@@ -604,7 +618,7 @@ credentials and logs.
 ### Logs
 `bis/logs.py` writes one JSON line per record to `LOG_DIR`
 (`/app/logs/backend/<utc hour>.jsonl`, on the `django-logs` volume) and the MCP
-`logs` tool — superusers and the bot only — is the one way they are read. So a
+`logs` tool — superusers only — is the one way they are read. So a
 record is written to be filtered, not to be read in a terminal:
 
 - The message is a fixed phrase, optionally ending in a value from a small
@@ -943,8 +957,8 @@ needs a user sends to `/sbornik/prihlaseni/?next=…`.
 - Access follows the cookbook: the policies in `gamebook/policies.py`, which
   the viewsets only apply. Everyone reads public games; a signed-in user
   creates, and edits, publishes and deletes their own; editors
-  (`BrontosaurusMovement.gamebook_editors`, role `gamebook_editor`, superusers
-  and bots, `is_gamebook_editor` in whoami) edit and delete any, and
+  (`BrontosaurusMovement.gamebook_editors`, role `gamebook_editor`, and
+  superusers, `is_gamebook_editor` in whoami) edit and delete any, and
   alone hand a game to another contributor (`contributor_email`; recipes the
   same through `chef_id`). A game starts `is_public=False`. Favourites and
   comments need a sign-in; a private comment shows
@@ -1034,8 +1048,8 @@ permissions, spacing, check upserts, confirming and statistics live in
 - The budkař role is `BrontosaurusMovement.nest_box_managers` (role slug
   `nest_box_manager`, `User.is_nest_box_manager`). It is deliberately not
   part of `is_staff`, and the admin shows the app to superusers only.
-- Who manages what is `nest_boxes/policies.py`: a budkař, superuser
-  or bot (`IS_NEST_BOX_CLEANER`) every area and the help; a unit's board and the unit's own
+- Who manages what is `nest_boxes/policies.py`: a budkař or superuser
+  (`IS_NEST_BOX_CLEANER`) every area and the help; a unit's board and the unit's own
   budkaři (`AdministrationUnit.nest_box_managers`, set in the unit's admin)
   that unit's areas, like a "lokalita" of the old app. Each of them is a
   manager before the unit has any area, so that they can create the first.

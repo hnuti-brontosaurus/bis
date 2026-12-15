@@ -290,8 +290,8 @@ class User(SearchMixin, AbstractBaseUser):
     office_workers_note = m.TextField(blank=True)
     is_bot = m.BooleanField(
         default=False,
-        help_text="Účet bez člověka a bez schránky: přes MCP vidí data bez ohledu "
-        "na role a exporty musí posílat na e-mail někoho, kdo vidí vše.",
+        help_text="Účet bez člověka a bez schránky: smí jen přes MCP, a to co mu "
+        "dávají jeho role. Exporty musí posílat na e-mail někoho, kdo vidí vše.",
     )
     sees_personal_data_over_mcp = m.BooleanField(
         default=False,

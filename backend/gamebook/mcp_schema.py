@@ -29,6 +29,7 @@ from gamebook.models import (
     GameFile,
     PlayedAt,
     PlayedAtFile,
+    public_name,
 )
 from gamebook_categories.models import (
     BaseCategory,
@@ -108,6 +109,10 @@ class GameCommentType:
     author: UserType
     files: list[CommentFileType]
 
+    @strawberry_django.field(select_related=["author"])
+    def author_name(self) -> str:
+        return public_name(self.author)
+
 
 @strawberry_django.type(PlayedAt, exclude=["game"])
 class PlayedAtType:
@@ -154,6 +159,10 @@ class GameType:
     @strawberry_django.field(only=["id"])
     def url(self) -> str:
         return f"{settings.FULL_HOSTNAME}{self.get_absolute_url()}"
+
+    @strawberry_django.field(select_related=["contributor"])
+    def contributor_name(self) -> str:
+        return public_name(self.contributor)
 
 
 @strawberry.type

@@ -5,16 +5,10 @@ validation, permissions and side effects (Groq enrichment of a new
 ingredient, HTML sanitising) cannot differ from the API's.
 """
 
-from api.cookbook.views.cookbook import (
-    IngredientViewSet,
-    RecipePhotoViewSet,
-    RecipeViewSet,
-)
+from api.cookbook.views.cookbook import IngredientViewSet, RecipeViewSet
 from common.policies import policy
-from cookbook.models.recipes import Recipe, RecipePhoto
+from cookbook.models.recipes import Recipe
 from django.conf import settings
-from django.db.models import Max
-from django.db.models.functions import Coalesce
 from mcp_server import MCPToolset
 from rest_framework.test import APIRequestFactory, force_authenticate
 
@@ -99,8 +93,8 @@ class CookbookTools(MCPToolset):
         amount is for ONE serving: divide the source's quantities by its
         servings. Texts are HTML (p, br, strong, em, ul, ol, li, a). Rows are
         ordered as listed; `part` names a group of ingredients (all or none).
-        A public recipe needs intro, sources and a photo, so add the photo
-        with cookbook_add_recipe_photo before publishing.
+        A public recipe needs intro, sources and a photo, so upload the photo
+        with an `api_token` before publishing.
 
         validate_only: check everything, save nothing.
         """
@@ -132,25 +126,6 @@ class CookbookTools(MCPToolset):
             id=recipe_id,
         )
         return _outcome(response, _created_recipe)
-
-    def cookbook_add_recipe_photo(
-        self, recipe_id: int, image_base64: str, image_type: str = "jpeg"
-    ) -> dict | str:
-        """Append a photo to a recipe's gallery; the first photo is the cover.
-
-        image_base64: the image file, base64 encoded.
-        image_type: jpeg, png, webp or heic.
-        """
-        photos = RecipePhoto.objects.filter(parent_id=recipe_id)
-        data = {
-            "parent_id": recipe_id,
-            "order": photos.aggregate(next=Coalesce(Max("order") + 1, 0))["next"],
-            "photo": f"data:image/{image_type};filename=photo;base64,{image_base64}",
-        }
-        response = self._call(RecipePhotoViewSet, "post", "create", data)
-        return _outcome(
-            response, lambda photo: {"id": photo["id"], "order": photo["order"]}
-        )
 
     def cookbook_create_ingredient(
         self, name: str, validate_only: bool = False

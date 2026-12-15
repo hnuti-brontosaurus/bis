@@ -1,10 +1,8 @@
-import base64
-
 import pytest
 from django.conf import settings
 from django.test import RequestFactory
 from gamebook.mcp import GamebookTools
-from gamebook.models import Game, GameFile
+from gamebook.models import Game
 from gamebook_categories.models import (
     GameLengthCategory,
     LocationCategory,
@@ -171,47 +169,6 @@ def test_private_game_of_someone_else_is_not_found(other_user, private_game):
     result = tools_for(other_user).gamebook_update_game(private_game.id, {})
 
     assert result == f"Error: there is no game {private_game.id}."
-
-
-@pytest.fixture
-def media(settings, tmp_path):
-    settings.MEDIA_ROOT = tmp_path
-
-
-def test_files_are_added_and_removed(media, contributor, public_game):
-    tools = tools_for(contributor)
-
-    added = tools.gamebook_add_file(
-        public_game.id, "sifra.pdf", base64.b64encode(b"%PDF").decode()
-    )
-
-    game_file = GameFile.objects.get()
-    assert game_file.filename() == "sifra.pdf"
-    assert game_file.file.read() == b"%PDF"
-    assert added == {
-        "id": game_file.id,
-        "url": f"{settings.FULL_HOSTNAME}/media/game_files/sifra.pdf",
-    }
-    assert tools.gamebook_remove_file(game_file.id) == f"Removed file {game_file.id}."
-    assert not GameFile.objects.exists()
-
-
-def test_files_need_edit_permission(media, other_user, public_game):
-    game_file = GameFile.objects.create(game=public_game, file="game_files/a.pdf")
-    tools = tools_for(other_user)
-
-    added = tools.gamebook_add_file(public_game.id, "b.pdf", "JQ==")
-    removed = tools.gamebook_remove_file(game_file.id)
-
-    assert added.startswith("Error: Only the game's contributor")
-    assert removed.startswith("Error: Only the game's contributor")
-    assert GameFile.objects.count() == 1
-
-
-def test_invalid_base64_is_reported(contributor, public_game):
-    result = tools_for(contributor).gamebook_add_file(public_game.id, "a.pdf", "!!")
-
-    assert result.startswith("Error: data_base64 is not base64")
 
 
 def test_editor_credits_another_contributor(editor, other_user, game_data):

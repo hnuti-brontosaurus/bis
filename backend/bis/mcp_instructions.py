@@ -25,7 +25,10 @@ Read with the `query` tool (GraphQL). Before the first query on a root, call \
 rows per request, page with offset. Count with the `aggregate` root instead of \
 listing rows, e.g. {aggregate(dataset: RECIPES, groupBy: ["chef__name"])}.
 Write with the app tools (gamebook_*, cookbook_*, nest_boxes_*); each takes \
-validate_only for a dry run. Health data is never returned."""
+validate_only for a dry run. Files (game files, recipe and check photos) are \
+uploaded to those apps' REST APIs with a token from `api_token`, if you can run \
+code with network access; otherwise the user uploads them in the app. Health \
+data is never returned."""
 
 CORE = """\
 CORE DATA: people appear as anonymous users with a birth year and region \
@@ -74,7 +77,7 @@ def _capabilities(user):
             "notes): accounts a superuser allowed, for an LLM provider with a data "
             "processing agreement.",
         ),
-        (access.reads_logs, "Application logs (`logs`): superusers and bots."),
+        (access.reads_logs, "Application logs (`logs`): superusers."),
         (
             games.has_add_permission(),
             "Read public games, create games (private until published), edit "
@@ -82,7 +85,7 @@ def _capabilities(user):
         ),
         (
             games.may_edit_all(),
-            "See, edit and publish every game: game book editors, superusers and bots.",
+            "See, edit and publish every game: game book editors and superusers.",
         ),
         (
             recipes.has_view_permission(),
@@ -95,14 +98,14 @@ def _capabilities(user):
         ),
         (
             recipes.may_edit_all(),
-            "See, edit and publish every recipe: cookbook editors and bots.",
+            "See, edit and publish every recipe: cookbook editors and superusers.",
         ),
         (True, "Public nest box statistics: everyone."),
         (
             managing,
             "Read nest box areas, boxes, checks and batches, create, move and end "
-            "boxes, open batches, correct and confirm checks: budkaři, superusers "
-            "and bots in every area, a unit's board and budkaři in its areas. "
+            "boxes, open batches, correct and confirm checks: budkaři and superusers "
+            "in every area, a unit's board and budkaři in its areas. "
             f"Yours: {areas}.",
         ),
     ]

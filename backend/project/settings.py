@@ -239,6 +239,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.TokenAuthentication",
+        "api.api_token.APITokenAuthentication",
     ],
     "DEFAULT_PAGINATION_CLASS": "api.helpers.Pagination",
     "PAGE_SIZE": 20,
@@ -280,7 +281,7 @@ DJANGO_MCP_GLOBAL_SERVER_CONFIG = {
 DJANGO_MCP_GET_SERVER_INSTRUCTIONS_TOOL = False
 
 DJANGO_MCP_AUTHENTICATION_CLASSES = [
-    "oauth2_provider.contrib.rest_framework.OAuth2Authentication",
+    "api.api_token.MCPAuthentication",
 ]
 
 SPECTACULAR_SETTINGS = {

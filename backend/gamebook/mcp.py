@@ -4,14 +4,10 @@ Each tool calls the game book's REST viewset as the signed-in user, so
 validation and permissions cannot differ from the API's.
 """
 
-import base64
-import binascii
-
-from api.gamebook.views import GameFileViewSet, GameViewSet
+from api.gamebook.views import GameViewSet
 from django.conf import settings
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
-from gamebook.models import Game, GameFile
+from gamebook.models import Game
 from mcp_server import MCPToolset
 from rest_framework.test import APIRequestFactory, force_authenticate
 
@@ -99,30 +95,6 @@ class GamebookTools(MCPToolset):
             self._update, game_id, changes, contributor_email, validate_only
         )
 
-    def gamebook_add_file(
-        self, game_id: int, filename: str, data_base64: str
-    ) -> dict | str:
-        """Attach a file (a worksheet, a picture, …) to a game you can edit.
-
-        Args:
-            game_id: The game's id.
-            filename: The file name with its extension, e.g. "sifra.pdf".
-            data_base64: The file's content, base64-encoded.
-
-        Returns:
-            The file's id and URL, or the errors.
-        """
-        return self._run(self._add_file, game_id, filename, data_base64)
-
-    def gamebook_remove_file(self, file_id: int) -> str:
-        """Remove a file from a game you can edit. File ids are in the
-        `files` of the `games` root.
-
-        Args:
-            file_id: The file's id.
-        """
-        return self._run(self._remove_file, file_id)
-
     def _run(self, action, *args):
         try:
             return action(*args)
@@ -141,9 +113,7 @@ class GamebookTools(MCPToolset):
         **kwargs,
     ):
         factory = APIRequestFactory()
-        request = getattr(factory, method)(
-            "/mcp", data, format="multipart" if "file" in data else "json"
-        )
+        request = getattr(factory, method)("/mcp", data, format="json")
         force_authenticate(request, self.request.user)
         request.via_mcp = True
         with transaction.atomic():
@@ -198,31 +168,3 @@ class GamebookTools(MCPToolset):
             pk=game_id,
         )
         return self._game(data, validate_only)
-
-    def _add_file(self, game_id, filename, data_base64):
-        try:
-            content = base64.b64decode(data_base64, validate=True)
-        except binascii.Error as error:
-            raise GamebookError(f"data_base64 is not base64: {error}")
-        data = self._call(
-            GameFileViewSet,
-            "post",
-            "create",
-            {"game": game_id, "file": SimpleUploadedFile(filename, content)},
-        )
-        game_file = GameFile.objects.get(id=data["id"])
-        return {
-            "id": game_file.id,
-            "url": f"{settings.FULL_HOSTNAME}{game_file.file.url}",
-        }
-
-    def _remove_file(self, file_id):
-        self._call(
-            GameFileViewSet,
-            "delete",
-            "destroy",
-            {},
-            missing=f"there is no file {file_id}.",
-            pk=file_id,
-        )
-        return f"Removed file {file_id}."

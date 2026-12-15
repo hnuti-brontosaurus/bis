@@ -31,7 +31,7 @@ def test_a_member_sees_what_they_cannot_do(instructions_for):
 def test_a_bot_sees_the_core_data(instructions_for):
     text = instructions_for(make_bot("bot@example.com"))
 
-    assert "Roles: bot." in text
+    assert "Roles: admin, bot." in text
     assert "- [yes] Core BIS data" in text
     assert "- [yes] See, edit and publish every game" in text
     assert "Yours: every area." in text

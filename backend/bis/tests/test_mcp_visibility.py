@@ -7,6 +7,7 @@ from categories.models import (
     EventGroupCategory,
     EventIntendedForCategory,
     EventProgramCategory,
+    RoleCategory,
 )
 from django.test import RequestFactory
 from event.models import Event
@@ -22,8 +23,15 @@ def make_user(email, **fields):
     )
 
 
-def make_bot(email, sees_personal_data=False):
-    return make_user(email, is_bot=True, sees_personal_data_over_mcp=sees_personal_data)
+def make_bot(email, sees_personal_data=False, role="admin"):
+    """A superuser by default, as the Brontobot is. Without a
+    `BrontosaurusMovement` `update_roles` keeps the role given here."""
+    bot = make_user(email, is_bot=True, sees_personal_data_over_mcp=sees_personal_data)
+    if role:
+        bot.roles.add(
+            RoleCategory.objects.get_or_create(slug=role, defaults={"name": role})[0]
+        )
+    return bot
 
 
 def make_event(name):

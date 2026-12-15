@@ -8,9 +8,9 @@ queries and the REST calls its tools make (`source_of`). BIS models show the
 MCP the admin's rows, the apps' models (`AppPolicy`) their REST API's. What an
 LLM may be shown of those rows is narrowed further by `common.access`.
 
-Bots have no roles and act only through the MCP: there they see every BIS row
-and what the apps' rules give them, anywhere else only their own user, which
-signing in needs, and they may do nothing.
+A bot (`User.is_bot`) acts only through the MCP, where its roles decide what it
+may, as anyone's do; anywhere else it sees only its own user, which
+signing in needs, and may do nothing.
 
 A policy declares, and the names say which kind a name is:
 
@@ -162,7 +162,12 @@ CAN_SEE_ALL = (
 IS_BOT = role("is_bot")
 HAS_ROLE = Grant(lambda user: user.is_authenticated and not user.is_member_only)
 # Who signs in to the admin; what it shows them is the backend policies'.
-IS_ADMIN_USER = CAN_SEE_ALL | IS_EDUCATION_MEMBER | IS_BOARD_MEMBER
+IS_ADMIN_USER = Grant(
+    lambda user: (
+        (CAN_SEE_ALL | IS_EDUCATION_MEMBER | IS_BOARD_MEMBER).test(user)
+        and not user.is_bot
+    )
+)
 # The office's own decisions, which nobody else in BIS makes.
 OFFICE_AND_SUPERUSERS = (IS_SUPERUSER, IS_OFFICE_WORKER)
 
@@ -265,9 +270,7 @@ class Policy:
         return self._granted(self.can_delete, obj, deleting=True)
 
     def sees_all_rows(self):
-        if self.is_bot:
-            return self.source == "mcp"
-        return self._granted_all_rows()
+        return not self._bot_outside_mcp() and self._granted_all_rows()
 
     def _granted_all_rows(self):
         return any(grant.test(self.user) for grant in self.can_view_all_rows)
@@ -358,7 +361,7 @@ class AppPolicy(Policy):
     def sees_all_rows(self):
         if self.source == "backend":
             return IS_SUPERUSER.test(self.user)
-        return not self._bot_outside_mcp() and self._granted_all_rows()
+        return super().sees_all_rows()
 
     def filter_visible(self, queryset=None):
         rows = super().filter_visible(queryset)

@@ -17,7 +17,7 @@ from bis.models import User
 from common.policies import policy_of
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from gamebook.models import Comment, CommentFile, Game, GameFile
+from gamebook.models import Comment, CommentFile, Game, GameFile, public_name
 from gamebook_categories.models import BaseCategory
 from rest_framework import serializers
 from rest_framework.fields import get_error_detail
@@ -82,7 +82,7 @@ class PersonSerializer(serializers.Serializer):
     name = serializers.SerializerMethodField()
 
     def get_name(self, user):
-        return user.get_name() if user.first_name or user.nickname else "Anonym"
+        return public_name(user)
 
 
 class FileSerializer(serializers.Serializer):

@@ -1,6 +1,6 @@
 """The nest boxes' rules, one `AppPolicy` per model.
 
-A budkař, superuser or bot (`manages_all`) manages every area and edits the
+A budkař or superuser (`IS_NEST_BOX_CLEANER`) manages every area and edits the
 help; a unit's board and the unit's own budkaři (`AdministrationUnit.
 nest_box_managers`) manage that unit's areas, like a "lokalita" of the old
 app. Each of them is a manager before the unit has any area, so that they can
@@ -12,7 +12,6 @@ manage; the help is public. Batch links grant their volunteers what
 from administration_units.models import AdministrationUnit
 from common.policies import (
     EVERYONE,
-    IS_BOT,
     IS_SUPERUSER,
     AppPolicy,
     Grant,
@@ -33,7 +32,7 @@ from nest_boxes.models import (
     NestBoxHistory,
 )
 
-IS_NEST_BOX_CLEANER = IS_SUPERUSER | role("is_nest_box_manager") | IS_BOT
+IS_NEST_BOX_CLEANER = IS_SUPERUSER | role("is_nest_box_manager")
 
 
 def _managed_units(user):

@@ -1,3 +1,4 @@
+from api.api_token import APITokenAuthentication
 from common.policies import policy_of
 from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -19,7 +20,7 @@ class Gone(APIException):
 class NestBoxAPIMixin:
     """The SPA is signed in by the session the BIS login starts, see CLAUDE.md."""
 
-    authentication_classes = [SessionAuthentication]
+    authentication_classes = [SessionAuthentication, APITokenAuthentication]
 
     def handle_exception(self, exc):
         if isinstance(exc, DjangoValidationError):

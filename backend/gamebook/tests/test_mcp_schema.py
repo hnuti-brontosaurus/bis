@@ -1,6 +1,7 @@
 import pytest
 from administration_units.models import AdministrationUnit
 from bis.helpers import paused_validation
+from bis.models import User
 from bis.tests.test_mcp_datasets import every_field
 from bis.tests.test_mcp_visibility import make_bot, make_event, make_user
 from categories.models import AdministrationUnitCategory
@@ -115,10 +116,14 @@ def test_games_follow_gamebook_visibility(
     assert (single["game"] is not None) == sees_private
 
 
-def test_bot_sees_every_game(run, movement, public_game, private_game):
-    data = run("{ games { name } }", make_bot("bot@example.com"))
+def test_a_bot_sees_what_its_roles_give(run, movement, public_game, private_game):
+    bot = make_bot("bot@example.com", role=None)
+    without_role = run("{ games { name } }", bot)
+    movement.gamebook_editors.add(bot)
+    editor = run("{ games { name } }", User.objects.get(pk=bot.pk))
 
-    assert {game["name"] for game in data["games"]} == {
+    assert {game["name"] for game in without_role["games"]} == {public_game.name}
+    assert {game["name"] for game in editor["games"]} == {
         public_game.name,
         private_game.name,
     }
@@ -147,6 +152,20 @@ def test_core_data_is_not_reachable_from_games(schema, other_user, public_game, 
         "is core BIS data, not available to this account."
         in errors(schema, query, other_user)[0]
     )
+
+
+def test_contributors_and_authors_are_named_as_on_the_public_site(
+    run, other_user, public_game, contributor
+):
+    contributor.first_name = "Jana"
+    contributor.save()
+    Comment.objects.create(game=public_game, author=other_user, comment="Super")
+
+    data = run("{ games { contributorName comments { authorName } } }", other_user)
+
+    assert data["games"] == [
+        {"contributorName": "Jana", "comments": [{"authorName": "Anonym"}]}
+    ]
 
 
 @pytest.mark.parametrize(

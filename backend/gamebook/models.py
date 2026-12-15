@@ -48,6 +48,11 @@ class GameQuerySet(m.QuerySet):
         ).filter(search=text)
 
 
+def public_name(user):
+    """The game book is public, so it names people, never shows their email."""
+    return user.get_name() if user.first_name or user.nickname else "Anonym"
+
+
 @translate_model
 class Game(BaseModel):
     name = m.CharField(max_length=60)

@@ -4,14 +4,16 @@
 import base64
 
 import pytest
+from api.api_token import issue
 from bis.tests.test_mcp_datasets import every_field
 from bis.tests.test_mcp_visibility import make_bot
 from common.policies import policy
 from cookbook.models.cart import Cart
 from cookbook.models.ingredients import Ingredient
-from cookbook.models.recipes import Recipe, RecipeComment, RecipeNote, RecipePhoto
+from cookbook.models.recipes import Recipe, RecipeComment, RecipeNote
 from django.test import RequestFactory
 from graphql import get_named_type
+from rest_framework.test import APIClient
 from strawberry.utils.str_converters import to_camel_case
 
 from .conftest import _png_bytes
@@ -359,25 +361,25 @@ def test_update_replaces_a_given_list(tools, recipe, chef_user, unit, ingredient
     assert recipe.steps.count() == 1
 
 
-def test_photo_is_appended_by_the_owner_only(
-    tools, recipe, chef_user, other_chef_user, other_chef
+def test_publishing_after_uploading_a_photo_with_an_api_token(
+    tools, chef, chef_user, recipe_input
 ):
-    image = base64.b64encode(_png_bytes()).decode()
-
-    denied = tools(other_chef_user).cookbook_add_recipe_photo(recipe.id, image, "png")
-    added = tools(chef_user).cookbook_add_recipe_photo(recipe.id, image, "png")
-
-    assert denied.startswith("Error:")
-    assert added["order"] == 1
-    assert RecipePhoto.objects.filter(parent=recipe).count() == 2
-
-
-def test_publishing_after_adding_a_photo(tools, chef, chef_user, recipe_input):
     created = tools(chef_user).cookbook_create_recipe(
         {**recipe_input, "intro": "<p>Úvod</p>", "sources": "<p>Babička</p>"}
     )
     image = base64.b64encode(_png_bytes()).decode()
-    tools(chef_user).cookbook_add_recipe_photo(created["id"], image, "png")
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {issue(chef_user).token}")
+    uploaded = client.post(
+        "/api/cookbook/recipe_photos/",
+        {
+            "parent_id": created["id"],
+            "order": 0,
+            "photo": f"data:image/png;filename=photo.png;base64,{image}",
+        },
+        format="json",
+    )
+    assert uploaded.status_code == 201
 
     result = tools(chef_user).cookbook_update_recipe(created["id"], {"is_public": True})
 

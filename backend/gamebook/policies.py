@@ -15,11 +15,10 @@ Writes:
   * Deleting a comment: its author, the game's contributor and editors; nobody
     edits one.
 
-Editors are `BrontosaurusMovement.gamebook_editors`, superusers and the bots.
+Editors are `BrontosaurusMovement.gamebook_editors` and superusers.
 """
 
 from common.policies import (
-    IS_BOT,
     IS_SIGNED_IN,
     IS_SUPERUSER,
     AppPolicy,
@@ -31,7 +30,7 @@ from django.apps import apps
 from django.db.models import Q
 from gamebook.models import Comment, Game, GameFile
 
-IS_GAMEBOOK_EDITOR = IS_SUPERUSER | role("is_gamebook_editor") | IS_BOT
+IS_GAMEBOOK_EDITOR = IS_SUPERUSER | role("is_gamebook_editor")
 
 
 class GamebookPolicy(AppPolicy):

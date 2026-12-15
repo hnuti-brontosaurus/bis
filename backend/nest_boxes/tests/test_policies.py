@@ -70,11 +70,20 @@ def test_superuser_manages(movement, area):
     assert can_manage(fresh(movement.director), area)
 
 
-def test_bot_manages_only_over_the_mcp(movement, area, manager):
+def test_bot_manages_by_its_roles_only_over_the_mcp(movement, area, manager):
     manager.is_bot = True
     manager.save()
+    movement.nest_box_managers.add(manager)
     bot = fresh(manager)
     assert not is_manager(bot)
     assert not manageable_areas(bot).exists()
     assert policy(bot, Area, "mcp").has_change_permission(area)
     assert policy(bot, Area, "mcp").filter_visible().count() == 1
+
+
+def test_bot_without_a_role_manages_nothing(movement, area, manager):
+    manager.is_bot = True
+    manager.save()
+    bot = fresh(manager)
+    assert not policy(bot, Area, "mcp").has_change_permission(area)
+    assert not policy(bot, Area, "mcp").filter_visible().exists()

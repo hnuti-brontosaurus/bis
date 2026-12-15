@@ -55,7 +55,7 @@ class Access:
 
     @cached_property
     def reads_logs(self):
-        return (IS_SUPERUSER | IS_BOT).test(self.user)
+        return IS_SUPERUSER.test(self.user)
 
     @cached_property
     def levels(self):
