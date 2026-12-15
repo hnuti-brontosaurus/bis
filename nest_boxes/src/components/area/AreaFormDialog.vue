@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, shallowRef, watch } from "vue"
+import { RouterLink } from "vue-router"
 import { NButton, NInput, NModal, NSelect } from "naive-ui"
 
 import { useAuthStore } from "@/data/auth.js"
@@ -97,6 +98,15 @@ const save = async () => {
           :autosize="{ minRows: 2 }"
           :input-props="{ id: 'area-note' }"
         />
+        <span class="hint"
+          >Vidí ji jen správci. Hodí se sem kontakt na majitele pozemku a co jste s ním
+          domluvili, viz
+          <RouterLink
+            :to="{ name: 'help_article', params: { slug: 'before_cleaning' } }"
+            target="_blank"
+            >Než začneš čistit budky</RouterLink
+          >.</span
+        >
       </div>
       <span v-if="error" class="error">{{ error }}</span>
     </div>

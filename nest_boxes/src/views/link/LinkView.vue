@@ -34,7 +34,10 @@ const link = useLinkStore()
 const auth = !link.profile.nickname && navigator.onLine ? useAuthStore() : null
 const knowsWho = ref(!auth)
 auth?.loaded.finally(() => (knowsWho.value = true))
-const asksWho = computed(() => !link.profile.nickname && !auth?.isAuthenticated)
+// The welcome links to the help, which is readable before the volunteer says who they are
+const asksWho = computed(
+  () => !link.profile.nickname && !auth?.isAuthenticated && route.name !== "link_help",
+)
 
 watch(
   () => route.params.token,

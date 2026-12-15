@@ -1,5 +1,6 @@
 <script setup>
 import { reactive, ref } from "vue"
+import { RouterLink } from "vue-router"
 import { NButton, NForm, NFormItem, NInput } from "naive-ui"
 
 import AppIcon from "@/components/app/AppIcon.vue"
@@ -84,6 +85,16 @@ const submit = () =>
         </div>
       </n-form-item>
     </n-form>
+    <p class="small">
+      Než vyrazíš, přečti si
+      <RouterLink :to="{ name: 'link_help', params: { slug: 'safety' } }"
+        >Bezpečnost</RouterLink
+      >
+      a
+      <RouterLink :to="{ name: 'link_help', params: { slug: 'cleaning_howto' } }"
+        >Jak vyčistit budku</RouterLink
+      >.
+    </p>
     <OfflineProgress class="card" />
     <n-button type="primary" size="large" block icon-placement="right" @click="submit">
       Pokračovat na mapu

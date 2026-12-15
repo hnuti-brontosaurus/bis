@@ -560,6 +560,8 @@ class HelpArticle(m.Model):
         OPENING = "opening"
         HANGING = "hanging"
         CLEANING_HOWTO = "cleaning_howto"
+        SAFETY = "safety"
+        BEFORE_CLEANING = "before_cleaning"
         ABOUT = "about"
         SOURCES = "sources"
 

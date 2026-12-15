@@ -1,5 +1,6 @@
 <script setup>
 import { ref, watch } from "vue"
+import { RouterLink } from "vue-router"
 import { NButton, NInput, NModal } from "naive-ui"
 
 import { reportError } from "@/data/errors.js"
@@ -77,6 +78,14 @@ const create = async () => {
           >. Jsou to vyvěšené budky, které letos nikdo nezkontroloval a nejsou v jiné
           otevřené obchůzce. Další můžeš přidat nebo odebrat.
         </template>
+      </p>
+      <p class="small">
+        Domluvili jste čištění s majitelem pozemku? Co zařídit předem, je v nápovědě
+        <RouterLink
+          :to="{ name: 'help_article', params: { slug: 'before_cleaning' } }"
+          target="_blank"
+          >Než začneš čistit budky</RouterLink
+        >.
       </p>
     </div>
     <template #footer>

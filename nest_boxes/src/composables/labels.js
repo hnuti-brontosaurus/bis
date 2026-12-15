@@ -119,6 +119,7 @@ export const byId = items => new Map(items.map(item => [item.id, item]))
 // help's table of contents.
 export const HELP_TITLES = {
   cleaning_howto: "Jak vyčistit budku",
+  safety: "Bezpečnost",
   occupants: "Co v budce bydlelo?",
   contents: "Co bylo uvnitř",
   type: "Typy budek",
@@ -128,6 +129,7 @@ export const HELP_TITLES = {
   box_changes: "Co dělat, když se budka změnila",
   found: "Když budku nenajdeš",
   cleaning: "Kdy budku nečistit",
+  before_cleaning: "Než začneš čistit budky",
   hanging: "Věšení nové budky",
   about: "O databázi budek",
   sources: "Zdroje",

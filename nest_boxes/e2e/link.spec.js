@@ -34,6 +34,9 @@ test.describe("a volunteer's batch link", () => {
     await expect(
       page.getByRole("heading", { name: "Díky, že jdeš čistit budky" }),
     ).toBeVisible()
+    await page.getByRole("link", { name: "Bezpečnost" }).click()
+    await expect(page.getByRole("heading", { name: "Bezpečnost" })).toBeVisible()
+    await page.goBack()
     await page.getByLabel("Přezdívka").fill("Sýkorka")
     await page.getByLabel("E-mail").fill("sykorka@example.com")
     await page.getByRole("button", { name: "Pokračovat na mapu" }).click()
