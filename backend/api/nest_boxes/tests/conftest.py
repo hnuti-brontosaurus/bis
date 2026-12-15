@@ -35,14 +35,14 @@ def anonymous(client_for):
 
 
 @pytest.fixture
-def budkar(movement, manager):
+def nest_box_cleaner(movement, manager):
     movement.nest_box_managers.add(manager)
     return manager
 
 
 @pytest.fixture
-def budkar_client(client_for, budkar):
-    return client_for(budkar)
+def nest_box_cleaner_client(client_for, nest_box_cleaner):
+    return client_for(nest_box_cleaner)
 
 
 @pytest.fixture

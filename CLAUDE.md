@@ -1063,7 +1063,7 @@ The API is `backend/api/nest_boxes/`, at `/api/nest_boxes/`:
   drops it from the open batches of its old area.
 - `POST /api/nest_boxes/testing/seed/` (TESTING only, 404 elsewhere) resets the
   e2e fixture set from `nest_boxes/e2e_seed.py` and returns its ids: budkař
-  `budkar@budky.nope` and the rightless `clen@budky.nope`, both with password
+  `nest_box_cleaner@budky.nope` and the rightless `clen@budky.nope`, both with password
   `nest-boxes-e2e`, area "E2E Cibulka" with boxes 1, 2 (verified by a check
   last season), 3 (unverified) and planned P1, an open batch with token `…0001` (boxes 1, 2, P1) and a closed one
   with `…0002`. Box ids are fixed, area and batch ids are not. Specs sign in by

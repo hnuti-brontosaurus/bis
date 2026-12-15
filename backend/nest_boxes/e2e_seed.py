@@ -17,7 +17,7 @@ from django.utils.timezone import make_aware
 from nest_boxes.models import Area, Batch, Check, NestBox
 
 PASSWORD = "nest-boxes-e2e"
-BUDKAR_EMAIL = "budkar@budky.nope"
+NEST_BOX_CLEANER_EMAIL = "nest_box_cleaner@budky.nope"
 MEMBER_EMAIL = "clen@budky.nope"
 AREA_NAME = "E2E Cibulka"
 OPEN_TOKEN = UUID("00000000-0000-4000-8000-000000000001")
@@ -42,7 +42,7 @@ def _user(email, first_name):
 def seed():
     call_command("create_categories", group="bis")
     call_command("create_categories", group="nest_boxes")
-    budkar = _user(BUDKAR_EMAIL, "Budkař")
+    nest_box_cleaner = _user(NEST_BOX_CLEANER_EMAIL, "Budkař")
     _user(MEMBER_EMAIL, "Člen")
 
     movement = BrontosaurusMovement.objects.first()
@@ -51,9 +51,9 @@ def seed():
         movement = BrontosaurusMovement.objects.create(
             director=director, finance_director=director
         )
-    movement.nest_box_managers.add(budkar)
+    movement.nest_box_managers.add(nest_box_cleaner)
     cache.delete("brontosaurus_movement")
-    budkar.update_roles()
+    nest_box_cleaner.update_roles()
 
     with paused_validation():
         unit, _ = AdministrationUnit.objects.get_or_create(
@@ -81,7 +81,7 @@ def seed():
         opening=NestBox.Opening.FRONT,
         installed_on=date(2020, 3, 1),
         status=NestBox.Status.IN_USE,
-        created_by=budkar,
+        created_by=nest_box_cleaner,
     )
     boxes = {
         "1": NestBox(location=Point(14.3600, 50.0700, srid=4326), **common),
@@ -110,16 +110,16 @@ def seed():
             cleaning=Check.Cleaning.CLEANED,
             contents=[Check.Content.NOTHING],
             is_confirmed=True,
-            entered_by=budkar,
-            confirmed_by=budkar,
+            entered_by=nest_box_cleaner,
+            confirmed_by=nest_box_cleaner,
         )
 
     open_batch = Batch.objects.create(
-        area=area, name="Podzim E2E", token=OPEN_TOKEN, created_by=budkar
+        area=area, name="Podzim E2E", token=OPEN_TOKEN, created_by=nest_box_cleaner
     )
     open_batch.boxes.set([boxes["1"], boxes["2"], boxes["P1"]])
     closed_batch = Batch.objects.create(
-        area=area, name="Uzavřená E2E", token=CLOSED_TOKEN, created_by=budkar
+        area=area, name="Uzavřená E2E", token=CLOSED_TOKEN, created_by=nest_box_cleaner
     )
     closed_batch.boxes.set([boxes["1"]])
     closed_batch.closed_at = closed_batch.created_at
@@ -127,7 +127,7 @@ def seed():
 
     return {
         "password": PASSWORD,
-        "budkar_email": BUDKAR_EMAIL,
+        "nest_box_cleaner_email": NEST_BOX_CLEANER_EMAIL,
         "member_email": MEMBER_EMAIL,
         "area_id": area.pk,
         "open_batch_id": open_batch.pk,

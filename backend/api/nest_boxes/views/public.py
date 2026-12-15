@@ -9,7 +9,7 @@ from api.nest_boxes.serializers import (
     categories_data,
 )
 from api.nest_boxes.views.base import (
-    IsBudkarOrReadOnly,
+    IsNestBoxCleanerOrReadOnly,
     NestBoxAPIMixin,
     help_articles,
 )
@@ -62,7 +62,9 @@ class WhoAmIView(NestBoxAPIMixin, APIView):
                     else None
                 ),
                 "is_manager": manager,
-                "is_budkar": policy_of(request, HelpArticle).has_change_permission(),
+                "is_nest_box_cleaner": policy_of(
+                    request, HelpArticle
+                ).has_change_permission(),
                 "managed_area_ids": (
                     list(areas.values_list("id", flat=True)) if manager else []
                 ),
@@ -191,7 +193,7 @@ class HelpArticleViewSet(
 ):
     lookup_field = "slug"
     serializer_class = HelpArticleSerializer
-    permission_classes = [IsBudkarOrReadOnly]
+    permission_classes = [IsNestBoxCleanerOrReadOnly]
     pagination_class = None
 
     def get_queryset(self):
@@ -209,5 +211,5 @@ class HelpImageViewSet(
     """An image is uploaded the moment it is inserted; the article save deletes it."""
 
     serializer_class = HelpImageSerializer
-    permission_classes = [IsBudkarOrReadOnly]
+    permission_classes = [IsNestBoxCleanerOrReadOnly]
     queryset = HelpImage.objects.all()

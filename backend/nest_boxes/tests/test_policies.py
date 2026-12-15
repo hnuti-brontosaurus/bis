@@ -24,7 +24,7 @@ def fresh(user):
     return User.objects.get(pk=user.pk)
 
 
-def test_budkar_manages_every_area(movement, area, other_area, manager):
+def test_nest_box_cleaner_manages_every_area(movement, area, other_area, manager):
     movement.nest_box_managers.add(manager)
     manager = fresh(manager)
     assert is_manager(manager)
@@ -45,13 +45,13 @@ def test_board_manages_before_the_first_area(movement, unit, manager):
     assert not manageable_areas(fresh(manager)).exists()
 
 
-def test_units_budkar_manages_before_the_first_area(movement, unit, manager):
+def test_units_nest_box_cleaner_manages_before_the_first_area(movement, unit, manager):
     unit.nest_box_managers.add(manager)
     assert is_manager(fresh(manager))
     assert not manageable_areas(fresh(manager)).exists()
 
 
-def test_units_budkar_manages_the_units_areas(
+def test_units_nest_box_cleaner_manages_the_units_areas(
     movement, unit, area, other_area, manager
 ):
     unit.nest_box_managers.add(manager)

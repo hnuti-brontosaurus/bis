@@ -52,7 +52,7 @@ def superuser(movement):
 
 
 @pytest.fixture
-def budkar(movement, manager):
+def nest_box_cleaner(movement, manager):
     movement.nest_box_managers.add(manager)
     return manager
 
@@ -65,8 +65,8 @@ def board_member(movement, unit):
 
 
 @pytest.fixture
-def units_budkar(movement, unit):
-    user = User.objects.create(email="units.budkar@example.com")
+def units_nest_box_cleaner(movement, unit):
+    user = User.objects.create(email="units.nest_box_cleaner@example.com")
     unit.nest_box_managers.add(user)
     return user
 
@@ -114,12 +114,12 @@ def test_root_resolves_every_field(schema, run, one_of_each, superuser, root):
     assert data[root]
 
 
-def test_box_shows_location_and_season_state(run, budkar, make_box):
+def test_box_shows_location_and_season_state(run, nest_box_cleaner, make_box):
     location = near(east=100)
     make_box(location=location, verified=True)
 
     data = run(
-        budkar,
+        nest_box_cleaner,
         "{ nestBoxes { latitude longitude isVerified shouldBeMoved seasonState"
         " area { boxes { seasonState } } } }",
     )
@@ -131,11 +131,13 @@ def test_box_shows_location_and_season_state(run, budkar, make_box):
     assert box["area"]["boxes"] == [{"seasonState": "to_check"}]
 
 
-def test_aggregates_boxes(run, budkar, make_box):
+def test_aggregates_boxes(run, nest_box_cleaner, make_box):
     make_box()
     make_box("2", status=NestBox.Status.PLANNED)
 
-    data = run(budkar, '{ aggregate(dataset: NEST_BOXES, groupBy: ["status"]) }')
+    data = run(
+        nest_box_cleaner, '{ aggregate(dataset: NEST_BOXES, groupBy: ["status"]) }'
+    )
 
     assert data["aggregate"] == [
         {"status": "in_use", "count": 1},
@@ -147,9 +149,9 @@ def test_aggregates_boxes(run, budkar, make_box):
     "user, visible",
     [
         ("superuser", {"Cibulka", "Jinde"}),
-        ("budkar", {"Cibulka", "Jinde"}),
+        ("nest_box_cleaner", {"Cibulka", "Jinde"}),
         ("board_member", {"Cibulka"}),
-        ("units_budkar", {"Cibulka"}),
+        ("units_nest_box_cleaner", {"Cibulka"}),
         ("other_board_member", {"Jinde"}),
         ("stranger", set()),
     ],
@@ -253,19 +255,19 @@ def test_moved_box_hides_batches_of_its_old_area(run, other_board_member, moved_
         ("nestBoxes", "location__isnull"),
     ],
 )
-def test_filters_do_not_cross_areas(schema, budkar, root, lookup):
+def test_filters_do_not_cross_areas(schema, nest_box_cleaner, root, lookup):
     result = schema.execute_sync(
         f'{{ {root}(filters: {{{lookup}: "x"}}) {{ id }} }}',
-        context_value={"request": request_for(budkar)},
+        context_value={"request": request_for(nest_box_cleaner)},
     )
 
     assert "is not exposed" in result.errors[0].message
 
 
-def test_volunteer_contacts_are_personal(schema, budkar, one_of_each):
+def test_volunteer_contacts_are_personal(schema, nest_box_cleaner, one_of_each):
     result = schema.execute_sync(
         "{ nestBoxChecks { volunteerNickname volunteerEmail } }",
-        context_value={"request": request_for(budkar)},
+        context_value={"request": request_for(nest_box_cleaner)},
     )
 
     assert [error.message for error in result.errors] == [
@@ -300,23 +302,25 @@ NEW_BOX = {
 }
 
 
-def test_create_box(tools_for, budkar, area, types):
-    result = tools_for(budkar).nest_boxes_create_box(
+def test_create_box(tools_for, nest_box_cleaner, area, types):
+    result = tools_for(nest_box_cleaner).nest_boxes_create_box(
         NEW_BOX | {"area_id": area.pk, "type_id": types["velky_sykornik"].pk}
     )
 
     box = NestBox.objects.get(pk=result["id"])
     assert (box.name, box.area, box.location.coords) == ("7", area, (14.42, 50.08))
-    assert box.created_by == budkar
+    assert box.created_by == nest_box_cleaner
     assert box.history.exists()
     assert result["warnings"] == {"spacing": [], "duplicate_names": []}
     assert "created_by" not in result
 
 
-def test_create_box_validate_only_saves_nothing(tools_for, budkar, area, make_box):
+def test_create_box_validate_only_saves_nothing(
+    tools_for, nest_box_cleaner, area, make_box
+):
     make_box("7")
 
-    result = tools_for(budkar).nest_boxes_create_box(
+    result = tools_for(nest_box_cleaner).nest_boxes_create_box(
         NEW_BOX | {"area_id": area.pk}, validate_only=True
     )
 
@@ -325,8 +329,8 @@ def test_create_box_validate_only_saves_nothing(tools_for, budkar, area, make_bo
     assert NestBox.objects.count() == 1
 
 
-def test_create_box_reports_invalid_fields(tools_for, budkar, area):
-    result = tools_for(budkar).nest_boxes_create_box(
+def test_create_box_reports_invalid_fields(tools_for, nest_box_cleaner, area):
+    result = tools_for(nest_box_cleaner).nest_boxes_create_box(
         {"area_id": area.pk, "status": "ended", "latitude": 50, "longitude": 14}
     )
 
@@ -408,19 +412,21 @@ def test_end_box(tools_for, board_member, make_box):
 
 
 def test_move_boxes_needs_to_manage_the_target(
-    tools_for, board_member, budkar, make_box, other_area
+    tools_for, board_member, nest_box_cleaner, make_box, other_area
 ):
     box = make_box()
 
     refused = tools_for(board_member).nest_boxes_move_boxes(
         [str(box.pk)], other_area.pk
     )
-    dry_run = tools_for(budkar).nest_boxes_move_boxes(
+    dry_run = tools_for(nest_box_cleaner).nest_boxes_move_boxes(
         [str(box.pk)], other_area.pk, validate_only=True
     )
     box.refresh_from_db()
     unmoved_area = box.area_id
-    moved = tools_for(budkar).nest_boxes_move_boxes([str(box.pk)], other_area.pk)
+    moved = tools_for(nest_box_cleaner).nest_boxes_move_boxes(
+        [str(box.pk)], other_area.pk
+    )
 
     assert refused.startswith("Error:\n- detail: ")
     assert dry_run["boxes"][0]["area_id"] == other_area.pk

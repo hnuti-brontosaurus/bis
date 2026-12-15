@@ -4,7 +4,7 @@ import { test as base, expect } from "@playwright/test"
 
 const API = "/api/nest_boxes"
 const PASSWORD = "nest-boxes-e2e"
-const BUDKAR_EMAIL = "budkar@budky.nope"
+const NEST_BOX_CLEANER_EMAIL = "nest_box_cleaner@budky.nope"
 const SEEDED_AREA = "E2E Cibulka"
 
 const csrfToken = async context =>
@@ -17,7 +17,7 @@ const csrfToken = async context =>
 export const test = base.extend({
   api: async ({ page, context }, use) => {
     const login = await page.request.post("/api/auth/login/", {
-      data: { email: BUDKAR_EMAIL, password: PASSWORD },
+      data: { email: NEST_BOX_CLEANER_EMAIL, password: PASSWORD },
     })
     expect(login.ok()).toBe(true)
     await page.request.get(`${API}/whoami/`)

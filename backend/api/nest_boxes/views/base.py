@@ -36,7 +36,7 @@ class IsManager(BasePermission):
         return policy_of(request, Area).has_add_permission()
 
 
-class IsBudkarOrReadOnly(BasePermission):
+class IsNestBoxCleanerOrReadOnly(BasePermission):
     def has_permission(self, request, view):
         if request.method in SAFE_METHODS:
             return True

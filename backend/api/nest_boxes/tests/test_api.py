@@ -78,8 +78,8 @@ def test_non_managers_are_refused(anonymous, client_for, stranger, area, url):
     assert client_for(stranger).get(f"{API}/{url}").status_code == 403
 
 
-def test_budkar_creates_areas(client_for, budkar, unit):
-    response = client_for(budkar).post(
+def test_nest_box_cleaner_creates_areas(client_for, nest_box_cleaner, unit):
+    response = client_for(nest_box_cleaner).post(
         f"{API}/areas/", {"name": "Nová", "administration_unit_id": unit.pk}
     )
     assert response.status_code == 201
@@ -117,14 +117,14 @@ def test_board_manages_the_units_areas_only(
     )
 
 
-def test_units_budkar_manages_and_creates_its_areas(
+def test_units_nest_box_cleaner_manages_and_creates_its_areas(
     client_for, manager, unit, other_unit
 ):
     unit.nest_box_managers.add(manager)
     client = client_for(manager)
 
     data = client.get(f"{API}/whoami/").json()
-    assert data["is_manager"] and not data["is_budkar"]
+    assert data["is_manager"] and not data["is_nest_box_cleaner"]
     assert data["managed_unit_ids"] == [unit.pk]
     created = client.post(
         f"{API}/areas/", {"name": "Nová", "administration_unit_id": unit.pk}
@@ -139,10 +139,10 @@ def test_units_budkar_manages_and_creates_its_areas(
     ]
 
 
-def test_moving_a_box_leaves_its_open_batch(budkar_client, batch, other_area):
+def test_moving_a_box_leaves_its_open_batch(nest_box_cleaner_client, batch, other_area):
     box = batch.boxes.get()
 
-    response = budkar_client.patch(
+    response = nest_box_cleaner_client.patch(
         f"{API}/boxes/{box.pk}/", {"area_id": other_area.pk}, format="json"
     )
 
@@ -151,7 +151,7 @@ def test_moving_a_box_leaves_its_open_batch(budkar_client, batch, other_area):
 
 
 def test_boxes_move_together(
-    client_for, budkar_client, stranger, make_box, area, other_area
+    client_for, nest_box_cleaner_client, stranger, make_box, area, other_area
 ):
     first = make_box("1")
     second = make_box("2", location=near(east=100))
@@ -161,7 +161,7 @@ def test_boxes_move_together(
 
     area.administration_unit.board_members.add(stranger)
     assert client_for(stranger).post(url, payload, format="json").status_code == 403
-    response = budkar_client.post(url, payload, format="json").json()
+    response = nest_box_cleaner_client.post(url, payload, format="json").json()
 
     assert {box["area_id"] for box in response["boxes"]} == {other_area.pk}
     assert response["duplicate_names"] == ["2"]
@@ -171,7 +171,9 @@ def test_boxes_move_together(
     assert client_for(stranger).post(url, back, format="json").status_code == 400
 
 
-def test_outlines_split_mingled_areas(budkar_client, make_box, area, other_area):
+def test_outlines_split_mingled_areas(
+    nest_box_cleaner_client, make_box, area, other_area
+):
     for east in (0, 100, 200):
         make_box(str(east), location=near(east=east))
     make_box("J", location=near(east=300), area=other_area)
@@ -179,7 +181,7 @@ def test_outlines_split_mingled_areas(budkar_client, make_box, area, other_area)
 
     outlines = {
         row["id"]: GEOSGeometry(json.dumps(row["outline"]))
-        for row in budkar_client.get(f"{API}/areas/outlines/").json()
+        for row in nest_box_cleaner_client.get(f"{API}/areas/outlines/").json()
     }
 
     assert set(outlines) == {area.pk, other_area.pk}
@@ -189,9 +191,9 @@ def test_outlines_split_mingled_areas(budkar_client, make_box, area, other_area)
     assert outlines[area.pk].intersection(outlines[other_area.pk]).area < 1e-10
 
 
-def test_whoami(anonymous, client_for, stranger, budkar_client, batch):
+def test_whoami(anonymous, client_for, stranger, nest_box_cleaner_client, batch):
     assert anonymous.get(f"{API}/whoami/").json()["user"] is None
-    data = budkar_client.get(f"{API}/whoami/").json()
+    data = nest_box_cleaner_client.get(f"{API}/whoami/").json()
     assert data["is_manager"]
     assert data["open_batch_count"] == 1
     data = client_for(stranger).get(f"{API}/whoami/").json()
@@ -326,7 +328,7 @@ def test_volunteer_hangs_a_new_box(anonymous, batch, types):
 
 
 def test_confirming_the_batch_applies_box_changes(
-    anonymous, budkar_client, batch, types
+    anonymous, nest_box_cleaner_client, batch, types
 ):
     box = batch.boxes.get()
     changes = {
@@ -343,7 +345,7 @@ def test_confirming_the_batch_applies_box_changes(
         format="json",
     )
 
-    response = budkar_client.post(f"{API}/batches/{batch.pk}/confirm/")
+    response = nest_box_cleaner_client.post(f"{API}/batches/{batch.pk}/confirm/")
 
     assert response.status_code == 200
     assert response.json()["closed_at"]
@@ -379,9 +381,11 @@ def test_a_check_answers_what_the_form_asks(anonymous, batch):
     assert set(response.json()) == {"note", "contents"}
 
 
-def test_managers_single_check_is_confirmed_at_once(budkar_client, make_box, manager):
+def test_managers_single_check_is_confirmed_at_once(
+    nest_box_cleaner_client, make_box, manager
+):
     box = make_box()
-    response = budkar_client.post(
+    response = nest_box_cleaner_client.post(
         f"{API}/checks/",
         {
             "box_id": str(box.pk),
@@ -399,14 +403,14 @@ def test_managers_single_check_is_confirmed_at_once(budkar_client, make_box, man
     box.refresh_from_db()
     assert box.status == NestBox.Status.MISSING
 
-    second = budkar_client.post(
+    second = nest_box_cleaner_client.post(
         f"{API}/checks/",
         {"box_id": str(box.pk), "date": "2026-02-01", "found": "found", "contents": []},
         format="json",
     )
     assert second.status_code == 400
 
-    fixed = budkar_client.patch(
+    fixed = nest_box_cleaner_client.patch(
         f"{API}/checks/{response.json()['id']}/",
         {
             "found": "found",
@@ -421,9 +425,11 @@ def test_managers_single_check_is_confirmed_at_once(budkar_client, make_box, man
     assert box.status == NestBox.Status.IN_USE
 
 
-def test_managers_check_into_a_batch_stays_pending(budkar_client, batch, make_box):
+def test_managers_check_into_a_batch_stays_pending(
+    nest_box_cleaner_client, batch, make_box
+):
     box = make_box("2", location=near(east=100))
-    response = budkar_client.post(
+    response = nest_box_cleaner_client.post(
         f"{API}/checks/",
         {
             "box_id": str(box.pk),
@@ -441,7 +447,7 @@ def test_managers_check_into_a_batch_stays_pending(budkar_client, batch, make_bo
     assert batch.boxes.filter(pk=box.pk).exists()
 
 
-def test_manager_deletes_a_check(budkar_client, batch, anonymous):
+def test_manager_deletes_a_check(nest_box_cleaner_client, batch, anonymous):
     anonymous.post(
         f"{API}/links/{batch.token}/checks/",
         link_check(batch.boxes.get()),
@@ -449,15 +455,17 @@ def test_manager_deletes_a_check(budkar_client, batch, anonymous):
     )
     check = Check.objects.get()
 
-    assert budkar_client.delete(f"{API}/checks/{check.pk}/").status_code == 204
+    assert (
+        nest_box_cleaner_client.delete(f"{API}/checks/{check.pk}/").status_code == 204
+    )
     assert not Check.objects.exists()
 
 
-def test_batch_defaults_to_the_suggested_boxes(budkar_client, area, make_box):
+def test_batch_defaults_to_the_suggested_boxes(nest_box_cleaner_client, area, make_box):
     box = make_box()
     make_box("2", location=near(east=100), status=NestBox.Status.PLANNED)
 
-    response = budkar_client.post(
+    response = nest_box_cleaner_client.post(
         f"{API}/batches/", {"area_id": area.pk, "name": "Jaro"}, format="json"
     )
 
@@ -465,20 +473,22 @@ def test_batch_defaults_to_the_suggested_boxes(budkar_client, area, make_box):
     assert response.json()["box_ids"] == [str(box.pk)]
     assert response.json()["box_count"] == 1
     batch_id = response.json()["id"]
-    removed = budkar_client.post(
+    removed = nest_box_cleaner_client.post(
         f"{API}/batches/{batch_id}/remove_boxes/",
         {"box_ids": [str(box.pk)]},
         format="json",
     )
     assert removed.json()["box_ids"] == []
-    closed = budkar_client.post(f"{API}/batches/{batch_id}/close/")
+    closed = nest_box_cleaner_client.post(f"{API}/batches/{batch_id}/close/")
     assert closed.json()["closed_at"]
-    assert budkar_client.get(f"{API}/batches/open/").json() == []
+    assert nest_box_cleaner_client.get(f"{API}/batches/open/").json() == []
 
 
-def test_box_writes_return_warnings_and_history(budkar_client, area, make_box, types):
+def test_box_writes_return_warnings_and_history(
+    nest_box_cleaner_client, area, make_box, types
+):
     make_box()
-    response = budkar_client.post(
+    response = nest_box_cleaner_client.post(
         f"{API}/boxes/",
         {
             "area_id": area.pk,
@@ -494,33 +504,35 @@ def test_box_writes_return_warnings_and_history(budkar_client, area, make_box, t
     assert response.json()["warnings"]["spacing"][0]["distance"] < 3
     assert response.json()["warnings"]["duplicate_names"]
     box_id = response.json()["id"]
-    budkar_client.patch(f"{API}/boxes/{box_id}/", {"name": "2"}, format="json")
-    history = budkar_client.get(f"{API}/boxes/{box_id}/history/").json()
+    nest_box_cleaner_client.patch(
+        f"{API}/boxes/{box_id}/", {"name": "2"}, format="json"
+    )
+    history = nest_box_cleaner_client.get(f"{API}/boxes/{box_id}/history/").json()
     assert history[0]["changes"]["name"] == ["1", "2"]
     assert (
-        budkar_client.patch(
+        nest_box_cleaner_client.patch(
             f"{API}/boxes/{box_id}/", {"status": "ended"}, format="json"
         ).status_code
         == 400
     )
     assert (
-        budkar_client.patch(
+        nest_box_cleaner_client.patch(
             f"{API}/boxes/{box_id}/", {"status": "planned"}, format="json"
         ).status_code
         == 400
     )
 
 
-def test_gpx_roundtrip(budkar_client, area, make_box):
+def test_gpx_roundtrip(nest_box_cleaner_client, area, make_box):
     make_box("1")
     make_box("2", location=near(east=100))
 
-    exported = budkar_client.get(f"{API}/areas/{area.pk}/export.gpx/")
+    exported = nest_box_cleaner_client.get(f"{API}/areas/{area.pk}/export.gpx/")
     assert exported.status_code == 200
     gpx = exported.content.decode()
     assert "<name>2</name>" in gpx
 
-    unchanged = budkar_client.post(
+    unchanged = nest_box_cleaner_client.post(
         f"{API}/areas/{area.pk}/import_gpx/", {"gpx": gpx}, format="json"
     ).json()
     assert {row["action"] for row in unchanged["rows"]} == {"unchanged"}
@@ -528,7 +540,7 @@ def test_gpx_roundtrip(budkar_client, area, make_box):
     edited = gpx.replace(
         "</gpx>", '<wpt lat="50.1" lon="14.5"><name>3</name></wpt></gpx>'
     )
-    dry_run = budkar_client.post(
+    dry_run = nest_box_cleaner_client.post(
         f"{API}/areas/{area.pk}/import_gpx/", {"gpx": edited}, format="json"
     ).json()
     assert [row["action"] for row in dry_run["rows"]] == [
@@ -538,7 +550,7 @@ def test_gpx_roundtrip(budkar_client, area, make_box):
     ]
     assert NestBox.objects.count() == 2
 
-    applied = budkar_client.post(
+    applied = nest_box_cleaner_client.post(
         f"{API}/areas/{area.pk}/import_gpx/",
         {"gpx": edited, "apply": True, "installed_on": "2025-10-01"},
         format="json",
@@ -549,9 +561,9 @@ def test_gpx_roundtrip(budkar_client, area, make_box):
     assert not NestBox.objects.with_is_verified().get(pk=new.pk).is_verified
 
 
-def test_xlsx_export(budkar_client, area, make_box):
+def test_xlsx_export(nest_box_cleaner_client, area, make_box):
     make_box()
-    response = budkar_client.get(f"{API}/areas/{area.pk}/export.xlsx/")
+    response = nest_box_cleaner_client.get(f"{API}/areas/{area.pk}/export.xlsx/")
     assert response.status_code == 200
     assert b"".join(response.streaming_content)[:2] == b"PK"
 
@@ -593,14 +605,16 @@ def test_open_batches_reminder(batch, stranger):
     assert batch.name in text.call_args.args[2]
 
 
-def test_help_articles_are_written_by_budkar_only(client_for, stranger, budkar_client):
+def test_help_articles_are_written_by_nest_box_cleaner_only(
+    client_for, stranger, nest_box_cleaner_client
+):
     url = f"{API}/help_articles/found/"
     payload = {"title": "Nalezena", "content": "<p>Ano<script>x</script></p>"}
 
     assert client_for(stranger).patch(url, payload, format="json").status_code == 403
-    response = budkar_client.patch(url, payload, format="json")
+    response = nest_box_cleaner_client.patch(url, payload, format="json")
     assert response.json()["content"] == "<p>Ano</p>"
-    assert budkar_client.get(f"{API}/help_articles/nope/").status_code == 404
+    assert nest_box_cleaner_client.get(f"{API}/help_articles/nope/").status_code == 404
 
 
 @override_settings(TESTING=True)
@@ -624,7 +638,9 @@ def season_2025(monkeypatch):
     monkeypatch.setattr(Check, "current_season", staticmethod(lambda: 2025))
 
 
-def test_season_states_per_area(budkar_client, area, other_unit, make_box, types):
+def test_season_states_per_area(
+    nest_box_cleaner_client, area, other_unit, make_box, types
+):
     make_box("1")
     make_box("2", location=near(east=100), status=NestBox.Status.NEEDS_REPAIR)
     make_box("3", location=near(east=200), type=types["netopyrnik"])
@@ -632,47 +648,62 @@ def test_season_states_per_area(budkar_client, area, other_unit, make_box, types
     url = f"{API}/areas/season_states/"
 
     counts = {"area_id": area.pk, "planned": 0, "to_check": 2, "attention": 1}
-    assert budkar_client.get(url).json() == [counts | {"done": 1}]
-    assert budkar_client.get(
+    assert nest_box_cleaner_client.get(url).json() == [counts | {"done": 1}]
+    assert nest_box_cleaner_client.get(
         url, {"type": types["velky_sykornik"].pk, "is_verified": False}
     ).json() == [counts | {"to_check": 1, "done": 0}]
-    assert budkar_client.get(url, {"season_state": "attention"}).json() == [
+    assert nest_box_cleaner_client.get(url, {"season_state": "attention"}).json() == [
         counts | {"to_check": 0, "done": 0}
     ]
-    assert budkar_client.get(url, {"administration_unit": other_unit.pk}).json() == []
-    assert budkar_client.get(url, {"season_state": "nonsense"}).status_code == 400
+    assert (
+        nest_box_cleaner_client.get(url, {"administration_unit": other_unit.pk}).json()
+        == []
+    )
+    assert (
+        nest_box_cleaner_client.get(url, {"season_state": "nonsense"}).status_code
+        == 400
+    )
     only_4 = [counts | {"to_check": 1, "attention": 0, "done": 0}]
     assert (
-        budkar_client.get(url, {"last_checked_before": "2026-07-01"}).json() == only_4
+        nest_box_cleaner_client.get(url, {"last_checked_before": "2026-07-01"}).json()
+        == only_4
     )
-    assert budkar_client.get(url, {"last_checked_after": "2020-01-01"}).json() == only_4
-    assert budkar_client.get(url, {"last_checked_after": "2021-01-01"}).json() == []
-    assert budkar_client.get(url, {"never_checked": True}).json() == [
+    assert (
+        nest_box_cleaner_client.get(url, {"last_checked_after": "2020-01-01"}).json()
+        == only_4
+    )
+    assert (
+        nest_box_cleaner_client.get(url, {"last_checked_after": "2021-01-01"}).json()
+        == []
+    )
+    assert nest_box_cleaner_client.get(url, {"never_checked": True}).json() == [
         counts | {"to_check": 1, "done": 1}
     ]
 
 
-def test_boxes_by_problem(budkar_client, make_box):
+def test_boxes_by_problem(nest_box_cleaner_client, make_box):
     make_box("1")
     make_box("R", location=near(east=100), status=NestBox.Status.NEEDS_REPAIR)
     make_box("M", location=near(east=200), status=NestBox.Status.MISSING)
 
     def names(*problems):
-        boxes = budkar_client.get(f"{API}/boxes/", {"problem": problems}).json()
+        boxes = nest_box_cleaner_client.get(
+            f"{API}/boxes/", {"problem": problems}
+        ).json()
         return sorted(box["name"] for box in boxes["results"])
 
     assert names("needs_repair") == ["R"]
     assert names("needs_repair", "missing") == ["M", "R"]
     assert names("moved") == []
     assert names("not_cleaned") == []
-    counts = budkar_client.get(
+    counts = nest_box_cleaner_client.get(
         f"{API}/areas/season_states/", {"problem": "missing"}
     ).json()
     assert [(row["attention"], row["to_check"]) for row in counts] == [(1, 0)]
 
 
 def test_problems_follow_this_seasons_pending_check(
-    budkar_client, make_box, season_2025
+    nest_box_cleaner_client, make_box, season_2025
 ):
     """As the map's state does: a pending check counts as if it were confirmed."""
     gone = make_box("G")
@@ -691,7 +722,9 @@ def test_problems_follow_this_seasons_pending_check(
     )
 
     def names(*problems):
-        boxes = budkar_client.get(f"{API}/boxes/", {"problem": problems}).json()
+        boxes = nest_box_cleaner_client.get(
+            f"{API}/boxes/", {"problem": problems}
+        ).json()
         return sorted(box["name"] for box in boxes["results"])
 
     assert names("missing") == ["G"]
@@ -699,31 +732,33 @@ def test_problems_follow_this_seasons_pending_check(
     assert names("not_cleaned") == ["D"]
 
 
-def test_boxes_by_legend_entry(budkar_client, make_box):
+def test_boxes_by_legend_entry(nest_box_cleaner_client, make_box):
     make_box("1")
     make_box("E", location=near(east=100), status=NestBox.Status.ENDED)
     make_box("P", location=near(east=200), status=NestBox.Status.PLANNED)
 
     def names(*states):
-        boxes = budkar_client.get(f"{API}/boxes/", {"state": states}).json()
+        boxes = nest_box_cleaner_client.get(f"{API}/boxes/", {"state": states}).json()
         return sorted(box["name"] for box in boxes["results"])
 
     assert names("to_check", "ended") == ["1", "E"]
     assert names("planned") == ["P"]
 
 
-def test_boxes_in_a_bounding_box(budkar_client, make_box):
+def test_boxes_in_a_bounding_box(nest_box_cleaner_client, make_box):
     make_box("1")
     make_box("2", location=near(east=5000))
     west, south = near(east=-100, north=-100).coords
     east, north = near(east=100, north=100).coords
 
-    boxes = budkar_client.get(
+    boxes = nest_box_cleaner_client.get(
         f"{API}/boxes/", {"bbox": f"{west},{south},{east},{north}"}
     ).json()["results"]
 
     assert [(box["name"], box["season_state"]) for box in boxes] == [("1", "to_check")]
-    assert budkar_client.get(f"{API}/boxes/", {"bbox": "1,2"}).status_code == 400
+    assert (
+        nest_box_cleaner_client.get(f"{API}/boxes/", {"bbox": "1,2"}).status_code == 400
+    )
 
 
 def test_volunteer_gets_the_season_state(anonymous, batch, season_2025):
@@ -739,31 +774,33 @@ def test_volunteer_gets_the_season_state(anonymous, batch, season_2025):
 
 
 def test_a_signed_in_link_check_names_its_author(
-    anonymous, budkar_client, budkar, batch, season_2025
+    anonymous, nest_box_cleaner_client, nest_box_cleaner, batch, season_2025
 ):
     url = f"{API}/links/{batch.token}/checks/"
     box = batch.boxes.get()
     anonymous.post(url, link_check(box, **NOT_FOUND), format="json")
     assert Check.objects.get().entered_by is None
 
-    budkar_client.post(url, link_check(box, hour=11, **NOT_FOUND), format="json")
-    assert Check.objects.get().entered_by == budkar
+    nest_box_cleaner_client.post(
+        url, link_check(box, hour=11, **NOT_FOUND), format="json"
+    )
+    assert Check.objects.get().entered_by == nest_box_cleaner
 
 
 def test_map_of_boxes_has_constant_queries(
-    budkar_client, make_box, django_assert_num_queries
+    nest_box_cleaner_client, make_box, django_assert_num_queries
 ):
     make_box("1")
     url = f"{API}/boxes/map/"
     # The first request caches the movement and the roles
-    budkar_client.get(url)
+    nest_box_cleaner_client.get(url)
     with CaptureQueriesContext(connection) as one_box:
-        budkar_client.get(url)
+        nest_box_cleaner_client.get(url)
     make_box("2", location=near(east=100))
     make_box("3", location=near(east=200))
 
     with django_assert_num_queries(len(one_box)):
-        boxes = budkar_client.get(url).json()
+        boxes = nest_box_cleaner_client.get(url).json()
 
     assert sorted(box["name"] for box in boxes) == ["1", "2", "3"]
     assert set(boxes[0]) == {
@@ -822,10 +859,14 @@ def test_public_figures_are_cached_until_a_box_changes(
     assert box_counts() == [0, 0]
 
 
-def test_only_a_planned_box_is_deleted(budkar_client, make_box):
+def test_only_a_planned_box_is_deleted(nest_box_cleaner_client, make_box):
     hanging = make_box("1")
     planned = make_box("P", location=near(east=100), status=NestBox.Status.PLANNED)
 
-    assert budkar_client.delete(f"{API}/boxes/{hanging.pk}/").status_code == 400
-    assert budkar_client.delete(f"{API}/boxes/{planned.pk}/").status_code == 204
+    assert (
+        nest_box_cleaner_client.delete(f"{API}/boxes/{hanging.pk}/").status_code == 400
+    )
+    assert (
+        nest_box_cleaner_client.delete(f"{API}/boxes/{planned.pk}/").status_code == 204
+    )
     assert list(NestBox.objects.all()) == [hanging]

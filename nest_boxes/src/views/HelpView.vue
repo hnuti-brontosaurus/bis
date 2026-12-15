@@ -103,7 +103,7 @@ const save = async () => {
           <div class="row">
             <p class="eyebrow">Nápověda</p>
             <span class="spacer" />
-            <n-button v-if="auth.isBudkar" size="small" @click="edit">
+            <n-button v-if="auth.isNestBoxCleaner" size="small" @click="edit">
               <template #icon><AppIcon name="edit" /></template>
               Upravit
             </n-button>
