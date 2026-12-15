@@ -54,6 +54,8 @@ class LocationPolicy(Policy):
 
     @label("Sloučit lokality")
     def may_merge(self):
+        if self.source == "mcp":
+            return self._granted((IS_SUPERUSER,), None)
         return self._granted((IS_SUPERUSER, IS_OFFICE_WORKER, IS_CHAIRMAN), None)
 
 

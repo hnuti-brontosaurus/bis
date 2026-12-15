@@ -30,7 +30,7 @@ def test_merge_keeps_one_row_and_the_file_of_a_photo_both_locations_have(
     LocationPhoto.objects.create(location=merged, photo="location_photos/own.png")
 
     with django_capture_on_commit_callbacks(execute=True):
-        Location.merge(Location.objects.all(), to_last=False)
+        kept.merge([merged])
 
     assert sorted(kept.photos.values_list("photo", flat=True)) == [
         "location_photos/own.png",

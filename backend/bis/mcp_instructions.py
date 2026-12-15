@@ -7,6 +7,7 @@ what the server then refuses.
 
 from bis.mcp_roots import root_index, root_names, root_type
 from bis.mcp_schema import CORE_DATASETS, NEST_BOXES_DATASETS, TYPE_MODELS, schema
+from bis.models import Location
 from common.access import Access
 from common.policies import policy
 from cookbook.models.recipes import Recipe
@@ -78,6 +79,11 @@ def _capabilities(user):
             "processing agreement.",
         ),
         (access.reads_logs, "Application logs (`logs`): superusers."),
+        (
+            policy(user, Location, "mcp").may_merge() and access.sees_core_data,
+            "Merge duplicate event locations (`merge_locations`): superusers "
+            "with core BIS data.",
+        ),
         (
             games.has_add_permission(),
             "Read public games, create games (private until published), edit "

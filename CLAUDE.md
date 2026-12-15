@@ -563,6 +563,11 @@ no DPA) has only `is_bot`, the chatbot (business ChatGPT with a DPA) both.
   another area) is a resolver over the visible rows, never a plain field: a
   plain field shows hidden rows nested and enters `EXPOSED_FIELDS`, which makes
   a filter through it an oracle. Batch tokens are never in the schema.
+- The one write on core data is `merge_locations` (`bis/mcp.py`): superusers
+  with core access, through `Location.merge` like the admin action, which has
+  no REST endpoint. A `may_*` an MCP tool enforces on a core model goes in
+  `MCP_CORE_TOOLS` of `bis/access_overview.py`, which otherwise shows every
+  core write over the MCP as closed.
 - Writes are validated by the REST API, never a parallel copy: the tools call
   their app's REST viewsets as the MCP user (`APIRequestFactory` +
   `force_authenticate`). Every tool has `validate_only`. Games and recipes are created

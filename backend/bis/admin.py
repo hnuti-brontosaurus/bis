@@ -144,7 +144,9 @@ class LocationPatronAdmin(PermissionMixin, NestedTabularInline):
 @admin.action(description="Spoj lokality do poslední")
 def merge_selected_last(model_admin, request, queryset, last=True):
     try:
-        obj = Location.merge(queryset, last)
+        locations = list(queryset.order_by("name"))
+        obj = locations.pop(-1 if last else 0)
+        obj.merge(locations)
         url = reverse(
             f"admin:{obj._meta.app_label}_{obj._meta.model_name}_change", args=[obj.id]
         )

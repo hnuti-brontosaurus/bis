@@ -60,6 +60,7 @@ ROW_RULES = {
 CODES = {ALL: "A", SOME: "S", NONE: "N", True: "A", False: "N"}
 DEPENDS = "?"
 WRITTEN_BY_POLICIES = {"may_add", "may_change", "may_delete"}
+MCP_CORE_TOOLS = {"bis.Location may_merge"}
 
 GROUPS = {
     "core": "BIS",
@@ -210,7 +211,7 @@ def _shut_out(user, model, source):
 
 
 def _closed_over_mcp(user, model, source, writes):
-    """The MCP writes only through the apps' tools."""
+    """The MCP writes only through the apps' tools and `MCP_CORE_TOOLS`."""
     if source != "mcp":
         return False
     return not Access(user).allows_model(model) or (
@@ -295,7 +296,8 @@ def _action_reach(user, model, source, action):
 
 def _may(user, model, source, name, evaluated):
     """A `may_*` that takes a row or a request can only be told for that."""
-    if _shut_out(user, model, source) or _closed_over_mcp(user, model, source, True):
+    writes = f"{model._meta.label} {name}" not in MCP_CORE_TOOLS
+    if _shut_out(user, model, source) or _closed_over_mcp(user, model, source, writes):
         return CODES[False]
     if not evaluated:
         return DEPENDS

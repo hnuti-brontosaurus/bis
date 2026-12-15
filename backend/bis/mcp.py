@@ -5,7 +5,8 @@ Single GraphQL-based tool for BIS data analysis.
 The LLM writes GraphQL queries to select exactly the fields it needs.
 Export mode sends full XLSX (with PII) to the authenticated user's email; the
 bot accounts have to name a recipient who can see all data instead.
-A second tool reads the application logs, see bis/logs.py.
+A second tool reads the application logs, see bis/logs.py, and a third merges
+duplicate locations.
 """
 
 import logging
@@ -15,8 +16,9 @@ from api.api_token import issue as issue_api_token
 from bis import logs as log_files
 from bis.background import closes_db_connection
 from bis.mcp_instructions import instructions_for
-from bis.models import User
+from bis.models import Location, User
 from common.access import Access
+from common.policies import policy
 from django.conf import settings
 from django.utils.text import get_valid_filename
 from mcp_server import MCPToolset
@@ -193,6 +195,66 @@ class BISTools(MCPToolset):
         except Exception as e:
             logger.exception("Failed MCP logs search")
             return f"Error: {type(e).__name__}: {e}"
+
+    def merge_locations(
+        self, keep_id: int, merge_ids: list[int], validate_only: bool = False
+    ) -> dict | str:
+        """Merge duplicate event locations (lokality) into one. Superusers only.
+
+        The events, opportunities, photos, contact person and patron of the
+        merged locations move to the kept one, which also takes any field it
+        has empty (GPS, address, description, …) from them; the merged
+        locations are deleted. It cannot be undone, so check the ids first,
+        e.g. with validate_only.
+
+        Args:
+            keep_id: The location that stays.
+            merge_ids: The locations merged into it and deleted.
+            validate_only: Only check the ids and say what would be merged.
+
+        Returns:
+            The kept location and the merged ones, with their event counts.
+        """
+        user = self.request.user
+        if not policy(user, Location, "mcp").may_merge():
+            return "Error: merging locations is for superusers only."
+        try:
+            Access(user).require_model(Location)
+        except PermissionError as e:
+            return f"Error: {e}"
+
+        merge_ids = list(dict.fromkeys(merge_ids))
+        if not merge_ids:
+            return "Error: name at least one location to merge."
+        if keep_id in merge_ids:
+            return "Error: keep_id cannot be among merge_ids."
+        locations = Location.objects.in_bulk([keep_id, *merge_ids])
+        missing = [pk for pk in [keep_id, *merge_ids] if pk not in locations]
+        if missing:
+            return f"Error: no location with id {', '.join(map(str, missing))}."
+
+        def described(location):
+            return {
+                "id": location.id,
+                "name": location.name,
+                "events": location.events.count(),
+                "has_gps": location.gps_location is not None,
+            }
+
+        kept = locations[keep_id]
+        others = [locations[pk] for pk in merge_ids]
+        merged = [described(location) for location in others]
+        if not validate_only:
+            kept.merge(others)
+            logger.info(
+                "Merged locations over MCP",
+                extra={"data": {"kept": keep_id, "merged": merge_ids}},
+            )
+        return {
+            "validate_only": validate_only,
+            "kept": described(kept),
+            "merged": merged,
+        }
 
     def api_token(self) -> dict:
         """A token for the REST APIs of the game book, cookbook and nest boxes,

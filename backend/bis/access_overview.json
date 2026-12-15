@@ -13,7 +13,7 @@
  "bis.Location mcp add": "NNNNNNNNNNNNNNNNNN",
  "bis.Location mcp change": "NNNNNNNNNNNNNNNNNN",
  "bis.Location mcp delete": "NNNNNNNNNNNNNNNNNN",
- "bis.Location mcp may_merge": "NNNNNNNNNNNNNNNNNN",
+ "bis.Location mcp may_merge": "NNNNNNNNNNNNNNNNAN",
  "bis.LocationPhoto backend view": "NNNNNNNNAAAAAAAANN",
  "bis.LocationPhoto backend add": "NNNNNNNNSSNNNNAANN",
  "bis.LocationPhoto backend change": "NNNNNNNNNNNNNNAANN",

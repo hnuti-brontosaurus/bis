@@ -103,16 +103,13 @@ class Location(SearchMixin, m.Model):
     def get_events(self):
         return mark_safe(", ".join(get_admin_edit_url(e) for e in self.events.all()))
 
-    @classmethod
     @transaction.atomic
-    def merge(cls, queryset, to_last):
+    def merge(self, others):
+        """Moves everything of `others` here, fills this location's empty
+        fields from them and deletes them."""
         with paused_validation():
-            queryset = list(queryset.order_by("name"))
-            assert len(queryset) > 1, "Je třeba vybrat dvě a více lokalit"
-            if to_last:
-                first, rest = queryset[-1], queryset[:-1]
-            else:
-                first, rest = queryset[0], queryset[1:]
+            first, rest = self, list(others)
+            assert rest, "Je třeba vybrat dvě a více lokalit"
             for other in rest:
                 for field in first._meta.fields:
                     if field.name in ["id", "_import_id", "_search_field"]:
