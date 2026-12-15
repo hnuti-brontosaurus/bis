@@ -1,3 +1,5 @@
+from urllib.parse import urlparse
+
 from bis.access_overview import overview
 from django.conf import settings
 from django.http import JsonResponse
@@ -54,4 +56,11 @@ def docs_index(request):
 
 
 def docs_ai(request):
-    return render(request, "docs/ai.html", {"mcp_url": f"{settings.FULL_HOSTNAME}/mcp"})
+    return render(
+        request,
+        "docs/ai.html",
+        {
+            "mcp_url": f"{settings.FULL_HOSTNAME}/mcp",
+            "mcp_host": urlparse(settings.FULL_HOSTNAME).hostname,
+        },
+    )
