@@ -9,6 +9,7 @@ from common.policies import (
     OFFICE_AND_SUPERUSERS,
     Policy,
     StaffPolicy,
+    label,
     register,
 )
 from dateutil.utils import today
@@ -56,6 +57,7 @@ class NoticePolicy(Policy):
 
 @register(Announcement)
 class AnnouncementPolicy(NoticePolicy):
+    @label("Aktuální oznámení pro jeho role")
     def visible_rows(self, queryset):
         now = timezone.now()
         return self._for_audience(queryset.filter(start__lte=now, end__gte=now))
@@ -63,6 +65,7 @@ class AnnouncementPolicy(NoticePolicy):
 
 @register(DashboardItem)
 class DashboardItemPolicy(NoticePolicy):
+    @label("Nadcházející položky nástěnky pro jeho role")
     def visible_rows(self, queryset):
         return self._for_audience(queryset.filter(date__gte=today().date()))
 
@@ -87,14 +90,20 @@ class DuplicateUserPolicy(Policy):
         IS_BOARD_MEMBER.if_editable.if_object,
     )
 
+    @label("Duplicity mezi lidmi, které vidí")
     def visible_rows(self, queryset):
         users = self.of(User).visible_rows(User.objects.all())
         return queryset.filter(user__in=users, other__in=users)
 
+    @label("Duplicity mezi lidmi, které smí upravit")
     def editable_rows(self, queryset):
         users = self.of(User).editable_rows(User.objects.all())
         return queryset.filter(user__in=users, other__in=users)
 
+    @label(
+        "Sloučit duplicitní účty",
+        "Superuser vždy, kancelář jen když ani jeden z účtů není superuser.",
+    )
     def may_merge(self, duplicate):
         """The office does not merge a superuser's account."""
         if self._granted((IS_SUPERUSER,), None):

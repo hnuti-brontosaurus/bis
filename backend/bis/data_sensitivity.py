@@ -1,4 +1,4 @@
-"""How sensitive each field of BIS data is, rendered publicly at /docs/sensitivity/.
+"""How sensitive each field of BIS data is, shown publicly at /docs/access/.
 
 Only business data is listed: framework and login tables, technical models and
 the `_`-prefixed helper columns (search indexes, import ids, caches) are left
@@ -42,9 +42,6 @@ UNDOCUMENTED_APPS = {
     "oauth2_provider",
     "sessions",
 }
-# Classified, since the MCP shows them by level, but left off /docs/sensitivity/,
-# which is about the data of the movement's members.
-OFF_PAGE_APPS = {"cookbook", "cookbook_categories", "gamebook", "gamebook_categories"}
 UNDOCUMENTED_MODELS = {"event.EventDraft", "other.DuplicateUser", "other.SavedFile"}
 UNDOCUMENTED_FIELDS = {
     "bis.User.password",
@@ -845,32 +842,3 @@ def level_of(model, name):
         if name in names:
             return level
     raise KeyError(f"{model._meta.label}.{name} has no sensitivity level")
-
-
-def overview():
-    """Rows for the /docs/sensitivity/ page, one per model."""
-    models = [
-        model
-        for model in documented_models()
-        if model._meta.app_label not in OFF_PAGE_APPS
-    ]
-    return [
-        {
-            "app": model._meta.app_config.verbose_name,
-            "model": model._meta.label,
-            "name": str(model._meta.verbose_name),
-            "fields": [
-                {
-                    "name": field.name,
-                    "label": str(getattr(field, "verbose_name", field.name)),
-                    "level": level_of(model, field.name),
-                    "note": NOTES.get(f"{model._meta.label}.{field.name}", ""),
-                    "target": field.related_model._meta.label
-                    if field.related_model in models
-                    else None,
-                }
-                for field in model_fields(model)
-            ],
-        }
-        for model in models
-    ]

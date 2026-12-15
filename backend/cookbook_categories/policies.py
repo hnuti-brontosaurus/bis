@@ -4,19 +4,24 @@ from cookbook_categories.models import RecipeTag
 from django.apps import apps
 
 
-@register(*apps.get_app_config("cookbook_categories").get_models())
 class CookbookCategoryPolicy(AppPolicy):
-    """Fixed lists for everyone; the admin only shows them, and cookbook
-    editors add tags in the app."""
+    """Fixed lists for everyone; the admin only shows them."""
 
     can_view_all_rows = (EVERYONE,)
     can_admin_edit = False
 
-    def may_add(self, obj, data):
-        return self.model is RecipeTag and self._granted((IS_EDITING_CHEF,), obj)
 
-    def may_change(self, obj, data):
-        return self.may_add(obj, data)
+@register(RecipeTag)
+class RecipeTagPolicy(CookbookCategoryPolicy):
+    """Cookbook editors add tags in the app."""
 
-    def may_delete(self, obj):
-        return self.may_add(obj, {})
+    can_add = can_change = can_delete = (IS_EDITING_CHEF,)
+
+
+register(
+    *(
+        model
+        for model in apps.get_app_config("cookbook_categories").get_models()
+        if model is not RecipeTag
+    )
+)(CookbookCategoryPolicy)

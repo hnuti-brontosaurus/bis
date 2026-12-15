@@ -1,4 +1,4 @@
-from bis.data_sensitivity import LEVEL_DESCRIPTIONS, overview
+from bis.access_overview import overview
 from django.conf import settings
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -45,16 +45,8 @@ class OAuthAuthorizationServerMetadataView(View):
         )
 
 
-def data_sensitivity(request):
-    levels = [
-        {"value": level.value, "label": level.label, "description": description}
-        for level, description in LEVEL_DESCRIPTIONS.items()
-    ]
-    return render(
-        request,
-        "docs/data_sensitivity.html",
-        {"levels": levels, "models": overview()},
-    )
+def docs_access(request):
+    return render(request, "docs/access.html", {"overview": overview()})
 
 
 def docs_index(request):

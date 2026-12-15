@@ -16,6 +16,7 @@ from common.policies import (
     IS_SUPERUSER,
     AppPolicy,
     Grant,
+    label,
     register,
     role,
 )
@@ -59,6 +60,7 @@ class NestBoxPolicy(AppPolicy):
             return AdministrationUnit.objects.none()
         return _managed_units(self.user)
 
+    @label("Nahrát databázi staré aplikace")
     def may_import_old_nest_boxes(self):
         """The import of the old app's database, which replaces everything."""
         return self._granted((IS_SUPERUSER,), None)
@@ -80,13 +82,16 @@ class AreaRowPolicy(NestBoxPolicy):
     """`add` with no object is being a manager at all: the views check the
     area a new row names with `has_change_permission(area)`."""
 
-    can_add = (IS_NEST_BOX_MANAGER,)
-    can_change = can_delete = (IS_NEST_BOX_MANAGER.if_editable,)
+    can_add = can_change = can_delete = (IS_NEST_BOX_MANAGER.if_editable,)
 
+    @label("V lokalitách, které spravuje")
     def visible_rows(self, queryset):
+        if not IS_NEST_BOX_MANAGER.test(self.user):
+            return queryset.none()
         areas = Area.objects.filter(administration_unit__in=_managed_units(self.user))
         return queryset.filter(**{f"{AREA_PATHS[self.model]}__in": areas})
 
+    @label("V lokalitách, které spravuje")
     def editable_rows(self, queryset):
         return (
             queryset

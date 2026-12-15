@@ -84,13 +84,6 @@ def test_public_api_shows_only_public_or_personal_fields():
     assert mismatches == []
 
 
-@pytest.mark.django_db
-def test_docs_page_is_public(client):
-    response = client.get("/docs/sensitivity/")
-    assert response.status_code == 200
-    assert "bis.User" in response.content.decode()
-
-
 def test_docs_pages_are_public(client):
     assert client.get("/docs/").status_code == 200
     response = client.get("/docs/ai/")

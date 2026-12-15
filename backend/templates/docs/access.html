@@ -1,0 +1,346 @@
+{% extends "docs/base.html" %}
+
+{% block title %}Přístup k datům v BISu{% endblock %}
+
+{% block style %}
+    main { max-width: 1500px; }
+    code { font-size: 12px; color: var(--muted); }
+
+    .controls {
+      display: grid;
+      gap: 14px;
+      margin: 24px 0 16px;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+    }
+
+    .control { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+    .control > strong { min-width: 90px; font-size: 13px; color: var(--muted); }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      font-size: 13px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .chip:has(input:checked) {
+      border-color: var(--color, var(--internal));
+      background: var(--soft, var(--internal-soft));
+    }
+
+    .chip input { margin: 0; accent-color: var(--color, var(--internal)); }
+
+    .sources .chip input { display: none; }
+    .sources .chip { padding: 6px 14px; font-weight: 600; }
+    .source-description { flex-basis: 100%; margin: 0 0 0 98px; font-size: 13px; }
+
+    .search {
+      flex: 1;
+      min-width: 220px;
+      padding: 8px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--background);
+      color: var(--text);
+      font: inherit;
+    }
+
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+
+    .table-box {
+      max-height: 80vh;
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+    }
+
+    table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 14px; }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      min-width: 76px;
+      max-width: 120px;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.3;
+      text-align: center;
+      vertical-align: bottom;
+    }
+
+    thead th span { display: block; }
+    thead th:first-child { left: 0; z-index: 3; text-align: left; }
+
+    td, tbody th {
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+
+    tbody th, thead th:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      min-width: 300px;
+      max-width: 380px;
+      background: var(--surface);
+      font-weight: normal;
+      text-align: left;
+    }
+
+    tr.model th {
+      padding-top: 18px;
+      background: var(--background);
+      scroll-margin-top: 60px;
+    }
+
+    tr.model th:target { box-shadow: inset 4px 0 0 var(--internal); }
+    tr.model h3 { display: inline; margin-right: 8px; }
+
+    .group { margin-left: 6px; font-size: 12px; color: var(--muted); }
+    .note { display: block; color: var(--muted); font-size: 12px; }
+    .kind-may th { padding-left: 20px; }
+    .kind-field th { padding-left: 20px; }
+
+    td { text-align: center; font-size: 15px; }
+    td.all { color: var(--public); }
+    td.some { color: var(--personal); cursor: help; }
+    td.none { color: var(--line); }
+    td.depends { color: var(--muted); cursor: help; }
+
+    .badge {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 0 7px;
+      border-radius: 999px;
+      background: var(--soft);
+      color: var(--color);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    [data-level="public"] { --color: var(--public); --soft: var(--public-soft); }
+    [data-level="internal"] { --color: var(--internal); --soft: var(--internal-soft); }
+    [data-level="personal"] { --color: var(--personal); --soft: var(--personal-soft); }
+    [data-level="secret"] { --color: var(--secret); --soft: var(--secret-soft); }
+
+    .empty { padding: 24px; color: var(--muted); text-align: center; }
+{% endblock %}
+
+{% block content %}
+  <h1>Přístup k datům v BISu</h1>
+  <p>
+    Kdo v BISu co vidí a smí, podle role. Tabulka vzniká z pravidel v kódu:
+    pro každou roli se vyhodnotí, kam sahá zobrazení, přidání, úprava a
+    smazání záznamů každého modelu a jaká má další oprávnění. Role se stejným
+    výsledkem sdílejí sloupec. U údajů je jejich citlivost; přes MCP podle ní
+    AI údaj dostane, nebo ne.
+  </p>
+  <p>
+    Záznam, ke kterému se nedostane žádná obrazovka, tabulka nerozlišuje: ukazuje,
+    co dovolí pravidla. Technické tabulky (přihlašování, tokeny, indexy pro
+    vyhledávání) tu nejsou.
+  </p>
+
+  <div class="controls">
+    <div class="control sources" data-control="source"></div>
+    <div class="control" data-control="groups"><strong>Části</strong></div>
+    <div class="control" data-control="kinds"><strong>Řádky</strong></div>
+    <div class="control" data-control="levels"><strong>Citlivost údajů</strong></div>
+    <div class="control" data-control="personas"><strong>Role</strong></div>
+    <div class="control">
+      <strong>Hledat</strong>
+      <input class="search" type="search" placeholder="Model, údaj nebo oprávnění…" aria-label="Hledat">
+      <label class="chip"><input type="checkbox" data-control="differences"> Jen řádky, kde se role liší</label>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span><b style="color: var(--public)">✓</b> všechny záznamy, ano</span>
+    <span><b style="color: var(--personal)">◐</b> jen některé, pravidlo ukáže myš</span>
+    <span><b style="color: var(--muted)">–</b> nic, ne</span>
+    <span><b style="color: var(--muted)">?</b> záleží na záznamu, pravidlo ukáže myš</span>
+  </div>
+
+  <div class="table-box">
+    <table>
+      <thead></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  {{ overview|json_script:"access-overview" }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const data = JSON.parse(document.getElementById("access-overview").textContent);
+  const KINDS = { action: "Akce se záznamy", may: "Další oprávnění", field: "Údaje" };
+  const SYMBOLS = { A: ["all", "✓"], S: ["some", "◐"], N: ["none", "–"], "?": ["depends", "?"] };
+
+  const state = {
+    source: data.sources[0].key,
+    groups: new Set(data.groups.map((group) => group.key)),
+    kinds: new Set(["action", "may"]),
+    levels: new Set(data.levels.map((level) => level.value)),
+    personas: new Set(data.personas.map((persona) => persona.key)),
+    differences: false,
+    words: [],
+  };
+  const personaIndex = Object.fromEntries(data.personas.map((persona, i) => [persona.key, i]));
+  const levelLabels = Object.fromEntries(data.levels.map((level) => [level.value, level.label]));
+  const groupLabels = Object.fromEntries(data.groups.map((group) => [group.key, group.label]));
+
+  const escape = (text) => String(text ?? "").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+  function chip({ type, name, value, checked, label, title = "", level = "" }) {
+    return `<label class="chip" title="${escape(title)}"${level ? ` data-level="${level}"` : ""}>
+      <input type="${type}" name="${name}" value="${escape(value)}"${checked ? " checked" : ""}> ${escape(label)}</label>`;
+  }
+
+  function control(name, html) {
+    document.querySelector(`[data-control="${name}"]`).insertAdjacentHTML("beforeend", html);
+  }
+
+  control("source", data.sources.map((source) => chip({
+    type: "radio", name: "source", value: source.key, checked: source.key === state.source,
+    label: source.label, title: source.description,
+  })).join("") + '<p class="source-description"></p>');
+  control("groups", data.groups.map((group) => chip({
+    type: "checkbox", name: "groups", value: group.key, checked: true, label: group.label,
+  })).join(""));
+  control("kinds", Object.entries(KINDS).map(([kind, label]) => chip({
+    type: "checkbox", name: "kinds", value: kind, checked: state.kinds.has(kind), label,
+  })).join(""));
+  control("levels", data.levels.map((level) => chip({
+    type: "checkbox", name: "levels", value: level.value, checked: true, label: level.label,
+    title: level.description, level: level.value,
+  })).join(""));
+  control("personas", data.personas.map((persona) => chip({
+    type: "checkbox", name: "personas", value: persona.key, checked: true, label: persona.label,
+    title: persona.description,
+  })).join(""));
+
+  function matches(model, row) {
+    const text = `${model.name} ${model.label} ${row.name} ${row.code ?? ""} ${row.note ?? ""}`.toLowerCase();
+    return state.words.every((word) => text.includes(word));
+  }
+
+  function visibleRows(model) {
+    return model.rows.filter((row) =>
+      state.kinds.has(row.kind)
+      && (row.kind !== "field" || state.levels.has(row.level))
+      && matches(model, row));
+  }
+
+  function columnsOf(sections) {
+    const signatures = new Map();
+    for (const persona of data.personas) {
+      if (!state.personas.has(persona.key)) continue;
+      const i = personaIndex[persona.key];
+      const signature = sections
+        .flatMap(([, rows]) => rows)
+        .map((row) => row.cells[state.source]?.[i] ?? "")
+        .join("");
+      if (!signatures.has(signature)) signatures.set(signature, []);
+      signatures.get(signature).push(persona);
+    }
+    return [...signatures.values()];
+  }
+
+  function cell(row, column) {
+    const codes = row.cells[state.source];
+    if (!codes) return "<td></td>";
+    const [kind, symbol] = SYMBOLS[codes[personaIndex[column[0].key]]];
+    const title = kind === "some" || kind === "depends" ? row.rule : "";
+    return `<td class="${kind}" title="${escape(title)}">${symbol}</td>`;
+  }
+
+  function heading(model, row) {
+    if (row.kind === "action") return escape(row.name);
+    if (row.kind === "may") {
+      return `${escape(row.name)} <code>${escape(row.code)}</code>`;
+    }
+    const name = row.target
+      ? `<a href="#${escape(row.target)}">${escape(row.name)} →</a>`
+      : escape(row.name);
+    return `${name} <code>${escape(row.code)}</code>`
+      + `<span class="badge" data-level="${row.level}">${escape(levelLabels[row.level])}</span>`
+      + (row.note ? `<span class="note">${escape(row.note)}</span>` : "");
+  }
+
+  function render() {
+    const sections = data.models
+      .filter((model) => state.groups.has(model.group))
+      .map((model) => [model, visibleRows(model)]);
+    const columns = columnsOf(sections);
+    const differs = (row) => {
+      const codes = row.cells[state.source];
+      return codes && new Set(columns.map((column) => codes[personaIndex[column[0].key]])).size > 1;
+    };
+
+    document.querySelector(".source-description").textContent =
+      data.sources.find((source) => source.key === state.source).description;
+    document.querySelector("thead").innerHTML = `<tr><th>Model a řádek</th>${columns.map((column) =>
+      `<th title="${escape(column.map((persona) => `${persona.label}: ${persona.description}`).join("\n"))}">`
+      + column.map((persona) => `<span>${escape(persona.label)}</span>`).join("")
+      + "</th>").join("")}</tr>`;
+
+    const body = sections.map(([model, rows]) => {
+      const shown = state.differences ? rows.filter(differs) : rows;
+      if (!shown.length) return "";
+      const label = model.label ? ` <code>${escape(model.label)}</code>` : "";
+      return `<tr class="model"><th id="${escape(model.id)}" colspan="${columns.length + 1}">`
+        + `<h3>${escape(model.name.charAt(0).toUpperCase() + model.name.slice(1))}</h3>${label}`
+        + `<span class="group">${escape(groupLabels[model.group])}</span></th></tr>`
+        + shown.map((row) => `<tr class="kind-${row.kind}"><th>${heading(model, row)}</th>`
+          + columns.map((column) => cell(row, column)).join("") + "</tr>").join("");
+    }).join("");
+    document.querySelector("tbody").innerHTML = body
+      || `<tr><td class="empty" colspan="${columns.length + 1}">Nic neodpovídá filtrům.</td></tr>`;
+  }
+
+  document.querySelector(".controls").addEventListener("change", (event) => {
+    const input = event.target;
+    if (input.name === "source") state.source = input.value;
+    else if (input.dataset.control === "differences") state.differences = input.checked;
+    else if (state[input.name] instanceof Set) {
+      state[input.name][input.checked ? "add" : "delete"](input.value);
+    }
+    render();
+  });
+
+  document.querySelector(".search").addEventListener("input", (event) => {
+    state.words = event.target.value.toLowerCase().split(/\s+/).filter(Boolean);
+    render();
+  });
+
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest('a[href^="#"]');
+    if (!link || document.getElementById(link.hash.slice(1))) return;
+    state.groups = new Set(data.groups.map((group) => group.key));
+    state.words = [];
+    state.differences = false;
+    document.querySelector(".search").value = "";
+    document.querySelectorAll('[name="groups"], [data-control="differences"]').forEach((box) => {
+      box.checked = box.name === "groups";
+    });
+    render();
+  });
+
+  render();
+</script>
+{% endblock %}

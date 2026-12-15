@@ -32,7 +32,15 @@ Writes (an editor writes as one only with a chef profile):
   * Comment / note photo: the comment's / note's writer.
 """
 
-from common.policies import EVERYONE, IS_BOT, IS_SIGNED_IN, AppPolicy, Grant, register
+from common.policies import (
+    EVERYONE,
+    IS_BOT,
+    IS_SIGNED_IN,
+    AppPolicy,
+    Grant,
+    label,
+    register,
+)
 from cookbook.models.articles import Article, ArticleImage
 from cookbook.models.cart import Cart
 from cookbook.models.chefs import Chef
@@ -104,38 +112,41 @@ class ArticleImagePolicy(CookbookPolicy):
 
 @register(Chef)
 class ChefPolicy(CookbookPolicy):
-    can_change = (IS_SIGNED_IN.if_editable,)
+    can_add = can_change = (IS_SIGNED_IN.if_editable,)
 
+    @label("Kuchaři s veřejným receptem a vlastní profil")
     def visible_rows(self, queryset):
         authors = Q(id__in=Chef.objects.filter(recipes__is_public=True))
         if IS_CHEF.test(self.user):
             return queryset.filter(authors | Q(id=self.user.chef.id))
         return queryset.filter(authors)
 
+    @label("Jen vlastní profil kuchaře")
     def editable_rows(self, queryset):
         return queryset.filter(user=self.user)
 
     def may_add(self, obj, data):
-        return IS_SIGNED_IN.test(self.user) and _sent(data, "user_id", self.user.id)
+        return super().may_add(obj, data) and _sent(data, "user_id", self.user.id)
 
 
 @register(Recipe)
 class RecipePolicy(CookbookPolicy):
-    can_add = can_change = can_delete = (IS_EDITING_CHEF,)
-    owner = (IS_CHEF.if_editable,)
+    can_add = can_change = can_delete = (IS_EDITING_CHEF, IS_CHEF.if_editable)
 
     def filter_visible(self, queryset=None):
         rows = super().filter_visible(queryset)
         if self.source == "backend" or not self.user.is_authenticated:
             return rows
-        hidden = HIDDEN_AUTHORS.get((self.user.email or "").lower(), [])
-        return rows.exclude(chef__user__email__in=hidden)
+        hidden = HIDDEN_AUTHORS.get((self.user.email or "").lower())
+        return rows.exclude(chef__user__email__in=hidden) if hidden else rows
 
+    @label("Veřejné recepty a recepty kuchaře")
     def visible_rows(self, queryset):
         if IS_CHEF.test(self.user):
             return queryset.filter(Q(is_public=True) | Q(chef_id=self.user.chef.id))
         return queryset.filter(is_public=True)
 
+    @label("Vlastní recepty")
     def editable_rows(self, queryset):
         return queryset.filter(chef__user=self.user)
 
@@ -143,21 +154,22 @@ class RecipePolicy(CookbookPolicy):
         return IS_CHEF.test(self.user) and _sent(data, "chef_id", self.user.chef.id)
 
     def may_add(self, obj, data):
-        return super().may_add(obj, data) or self._own_chef(data)
+        return super().may_add(obj, data) and (
+            IS_EDITING_CHEF.test(self.user) or self._own_chef(data)
+        )
 
     def may_change(self, obj, data):
         keeps_chef = "chef_id" not in data or self._own_chef(data)
-        return super().may_change(obj, data) or (
-            self._granted(self.owner, obj) and keeps_chef
+        return super().may_change(obj, data) and (
+            IS_EDITING_CHEF.test(self.user) or keeps_chef
         )
 
-    def may_delete(self, obj):
-        return super().may_delete(obj) or self._granted(self.owner, obj)
-
+    @label("Psát recepty")
     def may_write(self):
         """Writing recipes, and duplicating one: chefs."""
         return self._decide(lambda: IS_CHEF.test(self.user))
 
+    @label("Upravit všechny recepty a předat recept jinému kuchaři")
     def may_edit_all(self):
         return self._decide(lambda: IS_EDITING_CHEF.test(self.user))
 
@@ -166,13 +178,23 @@ class RecipePolicy(CookbookPolicy):
 class RecipePhotoPolicy(CookbookPolicy):
     """Deleting a photo goes through the recipe save."""
 
-    can_add = can_change = can_delete = (IS_EDITING_CHEF,)
+    can_add = (IS_EDITING_CHEF, IS_CHEF.if_editable)
+    can_change = can_delete = (IS_EDITING_CHEF,)
+
+    @label("Fotky vlastních receptů")
+    def editable_rows(self, queryset):
+        recipe = "parent" if self.model is RecipePhoto else "parent__recipe"
+        return queryset.filter(
+            **{f"{recipe}__in": self.of(Recipe).editable_rows(Recipe.objects.all())}
+        )
 
     def may_add(self, obj, data):
-        if super().may_add(obj, data):
+        if not super().may_add(obj, data):
+            return False
+        if IS_EDITING_CHEF.test(self.user):
             return True
         parent = _photo_parent(self.model, data)
-        if parent is None or not IS_CHEF.test(self.user):
+        if parent is None:
             return False
         recipe = parent if self.model is RecipePhoto else parent.recipe
         return self.of(Recipe).can_edit_row(recipe)
@@ -182,11 +204,13 @@ class RecipePhotoPolicy(CookbookPolicy):
 class MenuPolicy(CookbookPolicy):
     can_add = can_change = can_delete = (IS_EDITING_CHEF, IS_CHEF.if_editable)
 
+    @label("Sdílená menu a vlastní menu")
     def visible_rows(self, queryset):
         if IS_CHEF.test(self.user):
             return queryset.filter(Q(is_shared=True) | Q(user=self.user))
         return queryset.filter(is_shared=True)
 
+    @label("Vlastní menu")
     def editable_rows(self, queryset):
         return queryset.filter(user=self.user)
 
@@ -202,6 +226,7 @@ class RecipeCommentPolicy(CookbookPolicy):
     can_add = (IS_SIGNED_IN,)
     can_change = can_delete = (IS_COOKBOOK_EDITOR, IS_SIGNED_IN.if_editable)
 
+    @label("Komentáře u viditelných receptů: veřejné, vlastní a u vlastních receptů")
     def visible_rows(self, queryset):
         queryset = queryset.filter(recipe__in=self.of(Recipe).filter_visible())
         if not self.user.is_authenticated:
@@ -212,6 +237,7 @@ class RecipeCommentPolicy(CookbookPolicy):
             Q(is_public=True) | Q(user=self.user) | Q(recipe__chef__user=self.user)
         )
 
+    @label("Vlastní komentáře a komentáře u vlastních receptů")
     def editable_rows(self, queryset):
         return queryset.filter(Q(user=self.user) | Q(recipe__chef__user=self.user))
 
@@ -222,11 +248,13 @@ class RecipeNotePolicy(CookbookPolicy):
     can_add = (IS_SIGNED_IN,)
     can_change = can_delete = (IS_SIGNED_IN.if_editable,)
 
+    @label("Jen vlastní poznámky")
     def visible_rows(self, queryset):
         if not self.user.is_authenticated:
             return queryset.none()
         return self.editable_rows(queryset)
 
+    @label("Jen vlastní poznámky")
     def editable_rows(self, queryset):
         return queryset.filter(user=self.user)
 
@@ -238,6 +266,7 @@ class CartPolicy(CookbookPolicy):
     can_view_all_rows = ()
     can_add = can_change = (IS_SIGNED_IN,)
 
+    @label("Jen vlastní nákupní seznam")
     def visible_rows(self, queryset):
         if not self.user.is_authenticated:
             return queryset.none()
@@ -246,10 +275,16 @@ class CartPolicy(CookbookPolicy):
 
 @register(RecipeCommentPhoto, RecipeNotePhoto)
 class WriterPhotoPolicy(CookbookPolicy):
+    can_add = can_change = (IS_SIGNED_IN.if_editable,)
+
+    @label("Fotky vlastních komentářů a poznámek")
+    def editable_rows(self, queryset):
+        return queryset.filter(parent__user=self.user)
+
     def may_add(self, obj, data):
         parent = _photo_parent(self.model, data)
         return (
-            IS_SIGNED_IN.test(self.user)
+            super().may_add(obj, data)
             and parent is not None
             and parent.user_id == self.user.id
         )

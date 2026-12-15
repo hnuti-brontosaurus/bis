@@ -23,6 +23,7 @@ from common.policies import (
     IS_SIGNED_IN,
     IS_SUPERUSER,
     AppPolicy,
+    label,
     register,
     role,
 )
@@ -42,14 +43,17 @@ class GamePolicy(GamebookPolicy):
     can_add = (IS_SIGNED_IN,)
     can_change = can_delete = (IS_GAMEBOOK_EDITOR, IS_SIGNED_IN.if_editable)
 
+    @label("Veřejné hry a vlastní hry")
     def visible_rows(self, queryset):
         if self.user.is_authenticated:
             return queryset.filter(Q(is_public=True) | Q(contributor=self.user))
         return queryset.filter(is_public=True)
 
+    @label("Vlastní hry")
     def editable_rows(self, queryset):
         return queryset.filter(contributor=self.user)
 
+    @label("Upravit všechny hry a předat hru jinému autorovi")
     def may_edit_all(self):
         """Editing every game, and handing one to another contributor."""
         return self._decide(lambda: IS_GAMEBOOK_EDITOR.test(self.user))
@@ -57,8 +61,12 @@ class GamePolicy(GamebookPolicy):
 
 @register(GameFile)
 class GameFilePolicy(GamebookPolicy):
-    can_view_all_rows = ()
+    """A file goes with its game."""
 
+    can_view_all_rows = ()
+    can_add = can_delete = GamePolicy.can_change
+
+    @label("Soubory viditelných her")
     def visible_rows(self, queryset):
         return queryset.filter(game__in=self.of(Game).filter_visible())
 
@@ -75,6 +83,7 @@ class CommentPolicy(GamebookPolicy):
     can_add = (IS_SIGNED_IN,)
     can_delete = (IS_GAMEBOOK_EDITOR, IS_SIGNED_IN.if_editable)
 
+    @label("Komentáře u viditelných her: veřejné, vlastní a u vlastních her")
     def visible_rows(self, queryset):
         queryset = queryset.filter(game__in=self.of(Game).filter_visible())
         if IS_GAMEBOOK_EDITOR.test(self.user):
@@ -85,6 +94,7 @@ class CommentPolicy(GamebookPolicy):
             )
         return queryset.filter(is_public=True)
 
+    @label("Vlastní komentáře a komentáře u vlastních her")
     def editable_rows(self, queryset):
         return queryset.filter(Q(author=self.user) | Q(game__contributor=self.user))
 

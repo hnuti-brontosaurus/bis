@@ -18,13 +18,17 @@ A policy declares, and the names say which kind a name is:
   grants, any of which allows it. A grant is a role (`IS_BOARD_MEMBER`,
   `CAN_SEE_ALL`, …), or a role `.if_editable`, which allows only without an
   object or when the user may edit (for `can_delete`: delete) the object, or
-  `.if_object`, which needs one. `can_view` is the admin's; the frontend may
-  view every model, and its rows are what `filter_visible` leaves.
+  `.if_object`, which needs one. `can_view` is the admin's; the frontend and
+  the MCP may view every model, and their rows are what `filter_visible`
+  leaves.
   `can_view_all_rows` are the grants that see every row.
 - `visible_rows`, `editable_rows`, `deletable_rows` (editable by default): the
   row rules, each narrowing a given queryset, for whoever is not in
   `can_view_all_rows`.
 - `may_*()`: any other question of who may do what, by name.
+
+Each row rule and `may_*` carries a `@label`, the Czech line /docs/access/
+shows for it, and `reach(action)` tells that page how far an action goes.
 
 Callers use `filter_visible(queryset)`, `can_edit_row(obj)` and
 `can_delete_row(obj)`, which ask the row rules about one row, so a check and a
@@ -38,7 +42,10 @@ edited.
 
 from functools import wraps
 
+from django.core.exceptions import EmptyResultSet
 from django.utils.module_loading import autodiscover_modules
+
+ALL, SOME, NONE = "all", "some", "none"
 
 _policies = {}
 
@@ -56,6 +63,19 @@ def register(*models):
 
 def autodiscover():
     autodiscover_modules("policies")
+
+
+def label(text, rule=None):
+    """The Czech line /docs/access/ shows for a row rule or a `may_*`. A
+    `may_*` that asks about a row or a request also spells out its `rule`,
+    which the page cannot evaluate."""
+
+    def decorator(method):
+        method.label = text
+        method.rule = rule
+        return method
+
+    return decorator
 
 
 def policy(user, model, source):
@@ -187,15 +207,51 @@ class Policy:
         return any(grant.allows(self, obj, deleting) for grant in grants)
 
     def has_view_permission(self, obj=None):
-        return self.source == "frontend" or self._granted(self.can_view, obj)
+        return self.source != "backend" or self._granted(self.can_view, obj)
 
+    @label("Hledat dotazy DjangoQL")
     def may_query_freely(self):
         """DjangoQL search: its suggestions and lookups reach past the rows a
         user may see."""
         return self._granted((CAN_SEE_ALL,), None)
 
+    @label("Uložit záznam bez kontroly")
     def may_save_without_validation(self):
         return self._granted((IS_SUPERUSER,), None)
+
+    def reach(self, action):
+        """How far an action ("view", "add", "change", "delete") goes for the
+        user: over all rows, some or none. An `.if_editable` grant reaches the
+        editable rows, so a rule that depends on the row or on the request
+        has to be such a grant to show here as some."""
+        if action == "view":
+            if not self.has_view_permission():
+                return NONE
+            return self._rows_reach(self.filter_visible)
+        if self._bot_outside_mcp():
+            return NONE
+        grants = [
+            grant for grant in getattr(self, f"can_{action}") if grant.test(self.user)
+        ]
+        if any(not grant.editable and not grant.needs_object for grant in grants):
+            return ALL
+        if not grants:
+            return NONE
+        return self._rows_reach(
+            self.deletable_rows if action == "delete" else self.editable_rows
+        )
+
+    def _rows_reach(self, rule):
+        """A rule without a definition is an inline's, decided by the row it
+        belongs to."""
+        rows = self.model._default_manager.all()
+        try:
+            kept = rule(rows)
+            if kept.query.is_empty():
+                return NONE
+            return ALL if str(kept.query) == str(rows.query) else SOME
+        except (NotImplementedError, EmptyResultSet):
+            return SOME
 
     # `data` is what a REST request sends, for the apps' rules that depend on
     # it: whose recipe a create makes, which gallery a photo goes to.
@@ -283,6 +339,11 @@ class AppPolicy(Policy):
 
     def has_delete_permission(self, obj=None):
         return self._decide(lambda: self.may_delete(obj))
+
+    def reach(self, action):
+        if self.source == "backend" and action != "view":
+            return ALL if self._decide(lambda: True) else NONE
+        return super().reach(action)
 
     def _decide(self, rule):
         if self.source == "backend":

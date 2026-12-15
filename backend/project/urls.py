@@ -2,7 +2,7 @@ from bis.mcp import MCPView
 from bis.views import (
     MCPClientRegistrationView,
     OAuthAuthorizationServerMetadataView,
-    data_sensitivity,
+    docs_access,
     docs_ai,
     docs_index,
 )
@@ -30,7 +30,8 @@ urlpatterns = [
     path(f"{settings.API_BASE}", include("api.urls")),
     path("stary/", include("old_bis.urls")),
     path("docs/", docs_index, name="docs"),
-    path("docs/sensitivity/", data_sensitivity, name="data_sensitivity"),
+    path("docs/access/", docs_access, name="docs_access"),
+    path("docs/sensitivity/", RedirectView.as_view(url="/docs/access/")),
     path("docs/ai/", docs_ai, name="docs_ai"),
     # OAuth 2.0 Authorization Server Metadata (RFC 8414, required by MCP spec)
     path(

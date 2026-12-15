@@ -10,6 +10,7 @@ from common.policies import (
     IS_SUPERUSER,
     OFFICE_AND_SUPERUSERS,
     Policy,
+    label,
     register,
 )
 from django.db.models import Exists, OuterRef, Q
@@ -40,17 +41,25 @@ class EventPolicy(Policy):
     can_add = can_change = EVENT_ORGANIZERS
     can_delete = (IS_SUPERUSER, IS_OFFICE_WORKER, IS_BOARD_MEMBER.if_editable)
 
+    @label("Archivovat akce a měnit akce v uzavřených letech")
     def may_manage_archive(self):
         """Archiving events, and events in the years whose books are closed."""
         return self._granted(OFFICE_AND_SUPERUSERS, None)
 
+    @label("Vidět organizátorské údaje akce: poznámku, finance, evidenci")
     def may_see_organizer_fields(self):
         """The organizers' note, finances and record: not for a participant."""
         return self._granted((HAS_ROLE,), None)
 
+    @label("Zmenšit fotky akcí")
     def may_resize_photos(self):
         return self._granted((IS_SUPERUSER,), None)
 
+    @label(
+        "Uložit akci s danými články a organizátory",
+        "Akci svého článku, nebo kde je hlavním či dalším organizátorem; kancelář "
+        "a superuser jakoukoli.",
+    )
     def may_organize(self, units, main_organizer, other_organizers):
         """An event saved in the admin has to stay one the user organizes."""
         return (
@@ -62,6 +71,9 @@ class EventPolicy(Policy):
             or self.user in other_organizers
         )
 
+    @label(
+        "Akce, kterých se účastnil, na které se přihlásil, které organizuje nebo pořádá jeho článek"
+    )
     def visible_rows(self, queryset):
         if self.source != "frontend":
             if IS_EDUCATION_MEMBER.test(self.user):
@@ -79,6 +91,7 @@ class EventPolicy(Policy):
             queries += [Q(administration_units__board_members=self.user)]
         return filter_queryset_with_multiple_or_queries(queryset, queries)
 
+    @label("Nearchivované akce, které organizuje nebo pořádá jeho článek")
     def editable_rows(self, queryset, ignore_archived=False):
         if not ignore_archived:
             queryset = queryset.filter(is_archived=False)
@@ -115,15 +128,18 @@ class EventDraftPolicy(EventPartPolicy):
         (IS_ORGANIZER | IS_BOARD_MEMBER).if_editable,
     )
 
+    @label("Vlastní koncepty")
     def visible_rows(self, queryset):
         return queryset.filter(owner=self.user)
 
+    @label("Vlastní koncepty")
     def editable_rows(self, queryset):
         return queryset.filter(owner=self.user)
 
 
 @register(EventFinance, EventPropagation, EventRegistration, EventRecord)
 class EventOneToOnePolicy(EventPartPolicy):
+    @label("U akcí, které smí upravit")
     def editable_rows(self, queryset):
         return queryset.filter(
             event__in=self.of(Event).editable_rows(Event.objects.all())
@@ -132,9 +148,11 @@ class EventOneToOnePolicy(EventPartPolicy):
 
 @register(EventFinanceReceipt)
 class EventFinanceReceiptPolicy(EventPartPolicy):
+    @label("U akcí, které vidí")
     def visible_rows(self, queryset):
         return queryset.filter(finance__event__in=self._visible_events())
 
+    @label("U akcí, které smí upravit")
     def editable_rows(self, queryset):
         return queryset.filter(
             finance__in=self.of(EventFinance).editable_rows(EventFinance.objects.all())
@@ -143,9 +161,11 @@ class EventFinanceReceiptPolicy(EventPartPolicy):
 
 @register(EventPropagationImage)
 class EventPropagationImagePolicy(EventPartPolicy):
+    @label("U akcí, které vidí")
     def visible_rows(self, queryset):
         return queryset.filter(propagation__event__in=self._visible_events())
 
+    @label("U akcí, které smí upravit")
     def editable_rows(self, queryset):
         return queryset.filter(
             propagation__in=self.of(EventPropagation).editable_rows(
@@ -156,9 +176,11 @@ class EventPropagationImagePolicy(EventPartPolicy):
 
 @register(EventAttendanceListPage, EventPhoto)
 class EventRecordPartPolicy(EventPartPolicy):
+    @label("U akcí, které vidí")
     def visible_rows(self, queryset):
         return queryset.filter(record__event__in=self._visible_events())
 
+    @label("U akcí, které smí upravit")
     def editable_rows(self, queryset):
         return queryset.filter(
             record__in=self.of(EventRecord).editable_rows(EventRecord.objects.all())

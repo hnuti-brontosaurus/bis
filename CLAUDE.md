@@ -573,11 +573,23 @@ in `bis/static/docs/<page>/`. A new page needs a card on `index.html`.
 `/docs/ai/` walks through connecting the MCP server to claude.ai, with
 screenshots of the claude.ai UI that age as it changes.
 
-`/docs/sensitivity/` lists the business data of BIS field by field as
-public / internal / personal / secret, with filters. Framework, login and token
-tables, technical models and `_`-prefixed helper columns are left out
-(`UNDOCUMENTED_*`); the cookbook and the game book are classified, since the
-MCP shows them by level, but kept off the page (`OFF_PAGE_APPS`).
+`/docs/access/` (`/docs/sensitivity/` redirects there) is who may see and do
+what, per role, generated from the policies (`bis/access_overview.py`). Each
+persona is a user with a role set; `Policy.reach(action)` says whether an
+action covers all rows, some (an `.if_editable` grant or a row rule) or none,
+and every no-argument `may_*` is called. Running them needs the database, so
+`bis/tests/test_access_overview.py` computes the cells in the test database
+and keeps them in `bis/access_overview.json`: a policy change rewrites that
+file and fails the test once, so commit it and every change of access shows
+in the diff. Every row rule and `may_*` needs a Czech `@label`, the line the
+page shows; a `may_*` that takes a row also spells out its rule
+(`@label(text, rule)`), and a model without a row rule of its own is shown as
+limited by the row its first foreign key names. Tests enforce all three. A rule that depends on the request (whose
+recipe a create makes) must still be a grant, `.if_editable`, with the
+request check on top in `may_add`, or the page cannot see it. Field rows
+carry the sensitivity levels below; framework, login and token tables,
+technical models and `_`-prefixed helper columns are left out
+(`UNDOCUMENTED_*`).
 The levels live in `bis/data_sensitivity.py`, field by field, and a field takes
 the strictest level of any of its uses. `bis/tests/test_data_sensitivity.py`
 fails when a model field is unclassified, when the MCP schema exposes a

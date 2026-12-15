@@ -7,6 +7,7 @@ from common.policies import (
     IS_ORGANIZER,
     IS_SUPERUSER,
     Policy,
+    label,
     register,
 )
 from opportunities.models import OfferedHelp, Opportunity
@@ -21,10 +22,12 @@ class OpportunityPolicy(Policy):
         (IS_ORGANIZER | IS_BOARD_MEMBER).if_editable,
     )
 
+    @label("Příležitosti lidí, které vidí")
     def visible_rows(self, queryset):
         users = self.of(User).visible_rows(User.objects.all())
         return queryset.filter(contact_person__in=users)
 
+    @label("Příležitosti, kde je kontaktní osobou")
     def editable_rows(self, queryset):
         return queryset.filter(contact_person=self.user)
 

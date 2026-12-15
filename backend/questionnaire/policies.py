@@ -6,6 +6,7 @@ from common.policies import (
     IS_ORGANIZER,
     IS_SUPERUSER,
     Policy,
+    label,
     register,
 )
 from django.db.models import Q
@@ -37,9 +38,11 @@ class EventApplicationPolicy(QuestionnairePartPolicy):
     )
     can_delete = (IS_SUPERUSER, IS_OFFICE_WORKER)
 
+    @label("Přihlášky na akce, které vidí")
     def visible_rows(self, queryset):
         return queryset.filter(event_registration__event__in=self._visible_events())
 
+    @label("Přihlášky na akce, které smí upravit")
     def editable_rows(self, queryset):
         return queryset.filter(
             event_registration__in=self.of(EventRegistration).editable_rows(
@@ -62,6 +65,7 @@ class QuestionnairePolicy(QuestionnairePartPolicy):
         (IS_ORGANIZER | IS_BOARD_MEMBER).if_editable,
     )
 
+    @label("Dotazníky akcí, které smí upravit")
     def editable_rows(self, queryset):
         return queryset.filter(
             Q(event_registration=None)
@@ -81,11 +85,13 @@ class QuestionPolicy(QuestionnairePartPolicy):
         (IS_ORGANIZER | IS_BOARD_MEMBER).if_editable,
     )
 
+    @label("Otázky u akcí, které vidí")
     def visible_rows(self, queryset):
         return queryset.filter(
             questionnaire__event_registration__event__in=self._visible_events()
         )
 
+    @label("Otázky u akcí, které smí upravit")
     def editable_rows(self, queryset):
         return queryset.filter(
             questionnaire__in=self.of(Questionnaire).editable_rows(
@@ -99,10 +105,12 @@ class AnswerPolicy(QuestionnairePartPolicy):
     can_add = (IS_SUPERUSER, IS_OFFICE_WORKER, EVERYONE.if_editable)
     can_change = can_delete = (IS_SUPERUSER, IS_OFFICE_WORKER)
 
+    @label("Odpovědi u akcí, které vidí")
     def visible_rows(self, queryset):
         return queryset.filter(
             application__event_registration__event__in=self._visible_events()
         )
 
+    @label("Nikdo")
     def editable_rows(self, queryset):
         return queryset.none()

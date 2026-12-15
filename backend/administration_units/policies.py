@@ -14,6 +14,7 @@ from common.policies import (
     IS_OFFICE_WORKER,
     IS_SUPERUSER,
     Policy,
+    label,
     register,
 )
 
@@ -30,6 +31,7 @@ class AdministrationUnitPolicy(PublicUnitPolicy):
     can_add = can_delete = (IS_SUPERUSER, IS_OFFICE_WORKER)
     can_change = IS_BOARD_OF_UNIT
 
+    @label("Články, v jejichž radě je")
     def editable_rows(self, queryset):
         return queryset.filter(
             pk__in=AdministrationUnit.objects.filter(board_members=self.user).values(
@@ -56,6 +58,7 @@ class AdministrationSubUnitPolicy(PublicUnitPolicy):
     can_add = can_change = IS_BOARD_OF_UNIT
     can_delete = (IS_SUPERUSER, IS_OFFICE_WORKER)
 
+    @label("Pod články, v jejichž radě je")
     def editable_rows(self, queryset):
         return queryset.filter(
             administration_unit__in=self.of(AdministrationUnit).editable_rows(
