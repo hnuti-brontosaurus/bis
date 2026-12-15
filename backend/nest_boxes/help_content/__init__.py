@@ -31,6 +31,17 @@ def load_help(article_model, image_model):
             fill(article, content, image_model)
 
 
+def reload_help(article_model, image_model):
+    """Replaces every article with the shipped version, edits included, so an
+    edit made in production has to be copied into the shipped files first."""
+    for image in image_model.objects.all():
+        # django_cleanup does not watch a migration's models
+        image.image.delete(save=False)
+        image.delete()
+    article_model.objects.update(content="")
+    load_help(article_model, image_model)
+
+
 def fill(article, content, image_model):
     def upload(match):
         image = image_model(article=article)
