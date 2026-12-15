@@ -647,13 +647,26 @@ same volume; its access log is off, since it was never rotated.
 twice, and the default silently disables every logger created in between.
 Tests drop the file handler (`backend/conftest.py`).
 
+### Sectioned exports
+"Exportuj data" of a model whose export serializer extends
+`SectionedExportSerializer` (`xlsx_export/serializers.py`; so far users) first
+shows a page of `ExportSection`s to pick, remembered per browser in
+localStorage; the fields outside every section are always exported. A section
+brings its own `select_related` / `prefetch_related`, so an unpicked one costs
+nothing, which matters as every export runs on one worker thread. A section
+whose rows depend on the viewer (`needs_viewer`, the user's donor) is built in
+`export_context` while the request is at hand and is never in the defaults,
+which the MCP export and nested serializers use; the sections chosen are keyed
+by serializer class, so a nested one keeps its defaults.
+
 ### Donors and fundraising campaigns
 A `Donor` is a one-to-one profile of a `User`, edited as a section of the user
 admin form (`DonorAdminInline` with its companies, variable symbols, pledges and
 donations). There is no donor list: the user list has a "Dárce" column preset,
-donor and campaign filters, and the donor actions (confirmations, donor xlsx
-export). `DonorAdmin` stays registered, hidden from the menu, only because
-`DonationAdmin`'s donor autocomplete needs it; its pages redirect to the user.
+donor and campaign filters, the confirmations action and the "Dárce a dary"
+section of the user export. `DonorAdmin` stays registered, hidden from the
+menu, only because `DonationAdmin`'s donor autocomplete needs it; its pages
+redirect to the user.
 
 Board members see only the donors supporting their units, read-only, and those
 users join their backend user list (`UserPolicy.visible`). A filter on donor data must

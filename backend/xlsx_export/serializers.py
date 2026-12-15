@@ -1,6 +1,8 @@
+from dataclasses import dataclass
 from datetime import timedelta
 
 from administration_units.models import AdministrationUnit
+from bis.admin_filters import sees_donors, visible_donor_stats
 from bis.models import Location, Membership, User, UserClosePerson
 from django.db.models import Count, Exists, OuterRef, Prefetch, Subquery, Value
 from django.db.models.functions import Coalesce
@@ -59,7 +61,95 @@ class ClosePersonExportSerializer(ModelSerializer):
         )
 
 
-class UserExportSerializer(ModelSerializer):
+@dataclass(frozen=True)
+class ExportSection:
+    label: str
+    fields: tuple[str, ...]
+    select_related: tuple[str, ...] = ()
+    prefetch_related: tuple[str, ...] = ()
+    # A section that needs the viewer to know which rows it may show is
+    # exported only when someone picks it, never by default.
+    needs_viewer: bool = False
+
+
+class SectionedExportSerializer(ModelSerializer):
+    """An export whose columns come in sections the person exporting picks.
+    The fields outside `sections` are always exported."""
+
+    sections: dict[str, ExportSection] = {}
+    select_related: tuple[str, ...] = ()
+    prefetch_related: tuple[str, ...] = ()
+
+    @classmethod
+    def default_sections(cls):
+        return [slug for slug, s in cls.sections.items() if not s.needs_viewer]
+
+    @classmethod
+    def available_sections(cls, request):
+        return list(cls.sections)
+
+    @classmethod
+    def export_context(cls, request, model_admin, sections):
+        return {"sections": {cls: sections}}
+
+    @classmethod
+    def chosen_sections(cls, context):
+        # Keyed by class, so that a serializer nested in another's export
+        # keeps its defaults.
+        return (context or {}).get("sections", {}).get(cls, cls.default_sections())
+
+    @classmethod
+    def get_related(cls, queryset, context=None):
+        sections = [cls.sections[slug] for slug in cls.chosen_sections(context)]
+        return queryset.select_related(
+            *cls.select_related, *(f for s in sections for f in s.select_related)
+        ).prefetch_related(
+            *cls.prefetch_related, *(f for s in sections for f in s.prefetch_related)
+        )
+
+    def get_fields(self):
+        chosen = self.chosen_sections(self.context)
+        left_out = {
+            field
+            for slug, section in self.sections.items()
+            if slug not in chosen
+            for field in section.fields
+        }
+        return {k: v for k, v in super().get_fields().items() if k not in left_out}
+
+
+class UserDonorExportSerializer(ModelSerializer):
+    company = StringRelatedField(label="Firma")
+    variable_symbols = StringRelatedField(many=True)
+    regional_center_support = StringRelatedField()
+    basic_section_support = StringRelatedField()
+    has_active_recurrent_donation = ReadOnlyField(label="Pravidelný dárce")
+    donations_sum = IntegerField(label="Suma darů")
+    first_donation = DateField(label="První dar")
+    last_donation = DateField(label="Poslední dar")
+    donation_sources = ListField(label="Zdroje darů")
+
+    class Meta:
+        model = Donor
+        fields = (
+            "date_joined",
+            "company",
+            "regional_center_support",
+            "basic_section_support",
+            "has_active_recurrent_donation",
+            "donations_sum",
+            "first_donation",
+            "last_donation",
+            "donation_sources",
+            "variable_symbols",
+            "formal_vokativ",
+            "is_public",
+            "do_not_send_donation_confirmation",
+            "fundraisers_note",
+        )
+
+
+class UserExportSerializer(SectionedExportSerializer):
     roles = StringRelatedField(label="Role", many=True)
     get_name = ReadOnlyField(label="Celé jméno")
     age = ReadOnlyField(label="Věk")
@@ -73,29 +163,89 @@ class UserExportSerializer(ModelSerializer):
     eyca_card = StringRelatedField(label="EYCA")
     close_person = ClosePersonExportSerializer()
     is_donor = SerializerMethodField(label="Je dárce?")
+    donor = UserDonorExportSerializer(source="visible_donor")
 
-    @staticmethod
-    def get_related(queryset):
-        return queryset.select_related(
-            "address",
-            "contact_address",
-            "offers",
-            "health_insurance_company",
-            "pronoun",
-            "eyca_card",
-            "close_person",
-            "donor",
-        ).prefetch_related(
-            "roles",
-            "all_emails",
-            "qualifications__category",
-            "memberships",
-            "memberships__administration_unit",
-            "memberships__category",
-            "offers__programs",
-            "offers__organizer_roles",
-            "offers__team_roles",
-        )
+    select_related = ("pronoun",)
+    prefetch_related = ("roles",)
+    sections = {
+        "addresses": ExportSection(
+            "Adresy a další e-maily",
+            ("address", "contact_address", "all_emails"),
+            select_related=("address", "contact_address"),
+            prefetch_related=("all_emails",),
+        ),
+        "memberships": ExportSection(
+            "Členství a kvalifikace",
+            ("memberships", "qualifications", "eyca_card"),
+            select_related=("eyca_card",),
+            prefetch_related=(
+                "qualifications__category",
+                "memberships__administration_unit",
+                "memberships__category",
+            ),
+        ),
+        "communication": ExportSection(
+            "Komunikace",
+            (
+                "subscription_status",
+                "do_not_call",
+                "do_not_solicit",
+                "do_not_send_after_event_email",
+            ),
+        ),
+        "health": ExportSection(
+            "Zdravotní údaje",
+            ("health_insurance_company", "health_issues", "behaviour_issues"),
+            select_related=("health_insurance_company",),
+        ),
+        "close_person": ExportSection(
+            "Blízká osoba", ("close_person",), select_related=("close_person",)
+        ),
+        "offers": ExportSection(
+            "Nabízená pomoc",
+            ("offers",),
+            select_related=("offers",),
+            prefetch_related=(
+                "offers__programs",
+                "offers__organizer_roles",
+                "offers__team_roles",
+            ),
+        ),
+        "donor": ExportSection(
+            "Dárce a dary", ("is_donor", "donor"), needs_viewer=True
+        ),
+    }
+
+    @classmethod
+    def available_sections(cls, request):
+        sections = super().available_sections(request)
+        if not sees_donors(request.user):
+            sections.remove("donor")
+        return sections
+
+    @classmethod
+    def export_context(cls, request, model_admin, sections):
+        context = super().export_context(request, model_admin, sections)
+        if "donor" in sections:
+            # Built here, while the request is at hand: the sums follow the
+            # user list's donation filters.
+            context["donors"] = (
+                visible_donor_stats(request, model_admin)
+                .select_related(
+                    "company", "regional_center_support", "basic_section_support"
+                )
+                .prefetch_related("variable_symbols")
+            )
+        return context
+
+    @classmethod
+    def get_related(cls, queryset, context=None):
+        queryset = super().get_related(queryset, context)
+        if "donor" in cls.chosen_sections(context):
+            queryset = queryset.prefetch_related(
+                Prefetch("donor", context["donors"], to_attr="visible_donor")
+            )
+        return queryset
 
     class Meta:
         model = User
@@ -108,14 +258,15 @@ class UserExportSerializer(ModelSerializer):
             "nickname",
             "vokativ",
             "birthday",
-            "address",
-            "contact_address",
+            "age",
             "phone",
             "email",
+            "address",
+            "contact_address",
             "all_emails",
             "qualifications",
             "memberships",
-            "age",
+            "eyca_card",
             "health_insurance_company",
             "health_issues",
             "behaviour_issues",
@@ -125,15 +276,15 @@ class UserExportSerializer(ModelSerializer):
             "do_not_call",
             "do_not_solicit",
             "do_not_send_after_event_email",
-            "eyca_card",
             "pronoun",
             "close_person",
             "offers",
             "is_donor",
+            "donor",
         )
 
     def get_is_donor(self, instance):
-        return hasattr(instance, "donor")
+        return instance.visible_donor is not None
 
 
 class BaseDonorExportSerializer(ModelSerializer):
@@ -206,13 +357,7 @@ class DonorExportSerializer(BaseDonorExportSerializer):
 
     @staticmethod
     def get_related(queryset):
-        queryset = BaseDonorExportSerializer.get_related(queryset)
-        # visible_donor_stats already annotates these, scoped to the user
-        # list's donation source and date filters; annotating again
-        # would silently replace them with lifetime totals.
-        if "donations_sum" in queryset.query.annotations:
-            return queryset
-        return annotate_donation_stats(queryset)
+        return annotate_donation_stats(BaseDonorExportSerializer.get_related(queryset))
 
 
 class MembershipExportSerializer(ModelSerializer):

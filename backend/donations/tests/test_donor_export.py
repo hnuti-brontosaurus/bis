@@ -1,11 +1,8 @@
 import datetime
 
 import pytest
-from bis.admin_filters import visible_donor_stats
 from bis.models import User
 from categories.models import DonationSourceCategory
-from django.contrib.admin.sites import site
-from django.test import RequestFactory
 from donations.models import Donation, Donor
 from xlsx_export.serializers import DonorExportSerializer
 
@@ -37,16 +34,3 @@ def test_export_computes_donation_stats_itself(donor):
     assert row["first_donation"] == "2025-03-01"
     assert row["last_donation"] == "2026-03-01"
     assert row["donation_sources"] == ["Darujme"]
-
-
-def test_admin_export_keeps_sum_scoped_to_changelist_filter(donor):
-    request = RequestFactory().get(
-        "/admin/bis/user/",
-        {"donated_at__range__gte": "2026-01-01"},
-    )
-    request.user = User.objects.create(email="admin@example.com", _str="Admin")
-    request.user.is_superuser = True
-
-    row = export_row(visible_donor_stats(request, site._registry[User]))
-
-    assert row["donations_sum"] == 500

@@ -537,6 +537,9 @@ Donor:
     is_public:
       - Chce zveřejnit?
       - na webu a v závěrečné zprávě
+    do_not_send_donation_confirmation:
+      - Neposílat potvrzení o daru
+      - např. firma, se kterou se místo potvrzení sepisuje darovací smlouva
     date_joined: Dárcem od
     regional_center_support: podpora RC
     basic_section_support: podpora ZČ

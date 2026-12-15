@@ -19,11 +19,13 @@ from bis.helpers import print_progress
 from bis.models import User
 from django.conf import settings
 from django.contrib import admin, messages
+from django.contrib.admin import helpers
 from django.core.files.temp import NamedTemporaryFile
 from django.core.paginator import Paginator
 from django.db.models import Count
 from django.http import FileResponse
 from django.template import Context, Template
+from django.template.response import TemplateResponse
 from django.utils.formats import date_format
 from django.utils.text import get_valid_filename
 from event.models import Event
@@ -41,6 +43,7 @@ from xlsx_export.serializers import (
     EventFeedbackExportSerializer,
     LocationExportSerializer,
     MembershipExportSerializer,
+    SectionedExportSerializer,
     UserExportSerializer,
 )
 
@@ -98,18 +101,23 @@ class XLSXWriter:
         self.header_height = 0
         self.widths = {}
 
-    def from_queryset(self, queryset, serializer_class, name=None):
+    def from_queryset(self, queryset, serializer_class, name=None, context=None):
         if name is None:
             name = queryset.model._meta.verbose_name_plural
 
         self.add_worksheet(name)
 
-        queryset = serializer_class.get_related(queryset)
+        if context is None:
+            queryset = serializer_class.get_related(queryset)
+        else:
+            queryset = serializer_class.get_related(queryset, context)
         header = None
 
         for page in Paginator(queryset, 100):
             print_progress("exporting xlsx", page.number, page.paginator.num_pages)
-            serializer = serializer_class(page.object_list, many=True)
+            serializer = serializer_class(
+                page.object_list, many=True, context=context or {}
+            )
             for item in serializer.data:
                 if not self.row:
                     header = self.get_fields(serializer, queryset)
@@ -425,9 +433,36 @@ def send_later(request, result, name):
         logging.exception("Failed sending xlsx export")
 
 
+def choose_sections(model_admin, request, serializer_class, available):
+    return TemplateResponse(
+        request,
+        "xlsx_export/choose_sections.html",
+        {
+            **model_admin.admin_site.each_context(request),
+            "title": "Exportuj data",
+            "opts": model_admin.model._meta,
+            "sections": [
+                (slug, serializer_class.sections[slug].label) for slug in available
+            ],
+            "selected": request.POST.getlist(helpers.ACTION_CHECKBOX_NAME),
+            "select_across": request.POST.get("select_across", "0"),
+            "action_checkbox_name": helpers.ACTION_CHECKBOX_NAME,
+        },
+    )
+
+
 @admin.action(description="Exportuj data")
 def export_to_xlsx(model_admin, request, queryset):
-    result = executor.submit(closes_db_connection(do_export_to_xlsx), queryset)
+    serializer_class = EXPORT_SERIALIZERS[queryset.model]
+    context = None
+    if issubclass(serializer_class, SectionedExportSerializer):
+        available = serializer_class.available_sections(request)
+        if "export" not in request.POST:
+            return choose_sections(model_admin, request, serializer_class, available)
+        sections = [s for s in request.POST.getlist("sections") if s in available]
+        context = serializer_class.export_context(request, model_admin, sections)
+
+    result = executor.submit(closes_db_connection(do_export_to_xlsx), queryset, context)
     name = get_valid_filename(queryset.model._meta.verbose_name_plural)
     for __ in range(20):
         sleep(1)
@@ -463,10 +498,10 @@ EXPORT_SERIALIZERS = {
 }
 
 
-def do_export_to_xlsx(queryset):
+def do_export_to_xlsx(queryset, context=None):
     serializer_class = EXPORT_SERIALIZERS[queryset.model]
     writer = XLSXWriter(queryset.model._meta.verbose_name_plural)
-    writer.from_queryset(queryset, serializer_class)
+    writer.from_queryset(queryset, serializer_class, context=context)
     if queryset.model is Event:
         writer.events_stats(queryset)
 

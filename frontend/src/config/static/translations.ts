@@ -4,7 +4,7 @@
 //
 // It is regenerated from backend/translation/{model,string}_translations.yaml
 // by backend/translation/generate_translations.py whenever the yamls change.
-// source-hash: 061101c87b1e7e3a
+// source-hash: 5c0d1fb5c3a0e661
 
 export const baseAddress = { _name: 'Adresa', _name_plural: 'Adresa' } as const
 
@@ -611,6 +611,10 @@ export const donor = {
   formal_vokativ: ['Formální oslovení', 'Pro účely potvrzení o daru'],
   subscribed_to_newsletter: 'Odebírá novinky?',
   is_public: ['Chce zveřejnit?', 'na webu a v závěrečné zprávě'],
+  do_not_send_donation_confirmation: [
+    'Neposílat potvrzení o daru',
+    'např. firma, se kterou se místo potvrzení sepisuje darovací smlouva',
+  ],
   date_joined: 'Dárcem od',
   regional_center_support: 'podpora RC',
   basic_section_support: 'podpora ZČ',

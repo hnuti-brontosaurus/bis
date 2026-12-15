@@ -1,0 +1,46 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<h1>{{ title }}</h1>
+
+<p>Vyber, co má export obsahovat. Základní údaje jsou v něm vždy.</p>
+
+<form method="post" id="export-sections">
+    {% csrf_token %}
+    {% for pk in selected %}
+        <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+    {% endfor %}
+    <input type="hidden" name="action" value="export_to_xlsx">
+    <input type="hidden" name="select_across" value="{{ select_across }}">
+
+    {% for slug, label in sections %}
+        <p>
+            <label>
+                <input type="checkbox" name="sections" value="{{ slug }}">
+                {{ label }}
+            </label>
+        </p>
+    {% endfor %}
+
+    <p>
+        <input type="submit" name="export" value="Exportovat" class="default">
+        <a href="">Zrušit</a>
+    </p>
+</form>
+
+<script>
+    (() => {
+        const form = document.getElementById("export-sections");
+        const key = "export-sections-{{ opts.label_lower }}";
+        const boxes = form.querySelectorAll("input[name=sections]");
+        const saved = JSON.parse(localStorage.getItem(key) || "null");
+        if (saved) {
+            boxes.forEach((box) => (box.checked = saved.includes(box.value)));
+        }
+        form.addEventListener("submit", () => {
+            const checked = [...boxes].filter((box) => box.checked);
+            localStorage.setItem(key, JSON.stringify(checked.map((box) => box.value)));
+        });
+    })();
+</script>
+{% endblock %}

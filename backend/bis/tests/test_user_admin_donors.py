@@ -15,6 +15,9 @@ from django.contrib.admin.sites import site
 from django.test import Client, RequestFactory
 from django.urls import reverse
 from donations.models import Donation, Donor, DonorEvent, FundraisingCampaign
+from openpyxl import load_workbook
+from xlsx_export.export import do_export_to_xlsx
+from xlsx_export.serializers import UserExportSerializer
 
 
 def make_user(email):
@@ -114,6 +117,41 @@ def test_donation_sum_follows_the_date_range(superuser):
     assert users == {late.user}
 
 
+def test_donors_without_confirmation_can_be_left_out(superuser):
+    person = make_donor("person@example.com", [600])
+    company = make_donor(
+        "company@example.com", [600], do_not_send_donation_confirmation=True
+    )
+    param = "do_not_send_donation_confirmation__exact"
+
+    assert listed_users(superuser, {"is_donor": "yes", param: "0"}) == {person.user}
+    assert listed_users(superuser, {param: "1"}) == {company.user}
+
+
+def test_bulk_confirmation_skips_donors_without_it(superuser, monkeypatch):
+    person = make_donor("person@example.com", [600])
+    company = make_donor(
+        "company@example.com", [600], do_not_send_donation_confirmation=True
+    )
+    sent_to = []
+    monkeypatch.setattr(
+        "bis.admin.donation_confirmation", lambda donor, *args: sent_to.append(donor)
+    )
+    monkeypatch.setattr("bis.admin.get_donation_confirmation", lambda donor: ())
+    client = Client()
+    client.force_login(superuser)
+
+    client.post(
+        reverse("admin:bis_user_changelist"),
+        {
+            "action": "send_donation_confirmation",
+            "_selected_action": [person.user.id, company.user.id],
+        },
+    )
+
+    assert sent_to == [person]
+
+
 def test_campaign_filters_see_only_visible_donors(unit, board_member):
     campaign = FundraisingCampaign.objects.create(name="Kampaň", slug="kampan")
     event_type = DonorEventCategory.objects.create(description="Volat", slug="test")
@@ -211,3 +249,71 @@ def test_donation_form_does_not_offer_adding_a_donor(superuser):
     response = client.get(reverse("admin:donations_donation_add"))
 
     assert reverse("admin:donations_donor_add") not in response.content.decode()
+
+
+def export_context(viewer, sections, params=None):
+    request = RequestFactory().get("/admin/bis/user/", params or {})
+    request.user = viewer
+    return UserExportSerializer.export_context(request, site._registry[User], sections)
+
+
+def exported_users(viewer, sections, params=None):
+    context = export_context(viewer, sections, params)
+    users = UserExportSerializer.get_related(User.objects.all(), context)
+    rows = UserExportSerializer(users, many=True, context=context).data
+    return {row["email"]: row for row in rows}
+
+
+def test_user_export_carries_the_visible_donors(unit, board_member):
+    make_donor("supporter@example.com", [600], basic_section_support=unit)
+    make_member(make_donor("member@example.com", [600]).user, unit)
+
+    rows = exported_users(board_member, ["donor"])
+
+    assert rows["supporter@example.com"]["is_donor"]
+    assert rows["supporter@example.com"]["donor"]["basic_section_support"] == "CL"
+    assert not rows["member@example.com"]["is_donor"]
+    assert rows["member@example.com"]["donor"] is None
+
+
+def test_user_export_sums_follow_the_list_filters(superuser):
+    make_donor("donor@example.com", [100, 600])
+
+    rows = exported_users(
+        superuser, ["donor"], {"donated_at__range__gte": "2026-02-01"}
+    )
+
+    assert rows["donor@example.com"]["donor"]["donations_sum"] == 600
+
+
+def test_user_export_leaves_out_sections_not_picked(superuser):
+    make_donor("donor@example.com", [600])
+
+    row = exported_users(superuser, ["communication"])["donor@example.com"]
+
+    assert "do_not_call" in row
+    assert "address" not in row
+    assert "donor" not in row
+
+
+def test_user_export_asks_for_sections_first(superuser):
+    make_donor("donor@example.com", [600])
+    client = Client()
+    client.force_login(superuser)
+
+    response = client.post(
+        reverse("admin:bis_user_changelist"),
+        {"action": "export_to_xlsx", "_selected_action": [superuser.id]},
+    )
+
+    assert response.status_code == 200
+    assert ("donor", "Dárce a dary") in response.context["sections"]
+
+
+def test_user_export_writes_donor_columns(superuser):
+    make_donor("donor@example.com", [600])
+
+    file = do_export_to_xlsx(User.objects.all(), export_context(superuser, ["donor"]))
+
+    header = [cell.value for cell in next(load_workbook(file.name).active.rows)]
+    assert "Dárce" in header

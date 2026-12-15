@@ -531,6 +531,7 @@ SENSITIVITY = {
             "user",
             "subscribed_to_newsletter",
             "is_public",
+            "do_not_send_donation_confirmation",
             "date_joined",
             "regional_center_support",
             "basic_section_support",

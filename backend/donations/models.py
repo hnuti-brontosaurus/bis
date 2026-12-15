@@ -42,6 +42,7 @@ class Donor(m.Model):
     # User.subscription_status, kept in sync with Ecomail. To be removed.
     subscribed_to_newsletter = m.BooleanField(default=True)
     is_public = m.BooleanField(default=True)
+    do_not_send_donation_confirmation = m.BooleanField(default=False)
     fundraisers_note = m.TextField(blank=True)
 
     date_joined = m.DateField(default=get_today)
@@ -80,6 +81,7 @@ class Donor(m.Model):
                 "basic_section_support",
                 "fundraisers_note",
                 "formal_vokativ",
+                "do_not_send_donation_confirmation",
             ]:
                 if not getattr(self, field.name) and getattr(other, field.name):
                     setattr(self, field.name, getattr(other, field.name))

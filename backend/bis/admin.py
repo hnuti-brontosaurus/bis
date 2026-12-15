@@ -34,7 +34,6 @@ from bis.admin_filters import (
     on_visible_campaign_history,
     on_visible_donors,
     sees_donors,
-    visible_donor_stats,
     visible_donors,
 )
 from bis.admin_helpers import (
@@ -508,22 +507,18 @@ def send_donation_confirmation(model_admin, request, queryset):
         return model_admin.message_user(
             request, "Nemáš právo editovat vybrané objekty", ERROR
         )
+    if skipped := donors.filter(do_not_send_donation_confirmation=True).count():
+        messages.warning(
+            request, f"Přeskočeno {skipped} dárců, kterým se potvrzení neposílá"
+        )
     sent = 0
-    for donor in donors:
+    for donor in donors.filter(do_not_send_donation_confirmation=False):
         try:
             donation_confirmation(donor, *get_donation_confirmation(donor))
             sent += 1
         except AssertionError as e:
             messages.error(request, str(e))
     messages.info(request, f"Úspěšně posláno {sent} potvrzení")
-
-
-@admin.action(description="Exportuj dárce")
-def export_donors_to_xlsx(model_admin, request, queryset):
-    donors = visible_donor_stats(request, model_admin).filter(
-        user__in=queryset.values("pk")
-    )
-    return export_to_xlsx(model_admin, request, donors)
 
 
 def annotate_visible_donor_stats(users, viewer):
@@ -586,9 +581,11 @@ class UserAdmin(
             )
 
         if sees_donors(request.user):
-            for action_func in [send_donation_confirmation, export_donors_to_xlsx]:
-                name = action_func.__name__
-                actions[name] = (action_func, name, action_func.short_description)
+            actions["send_donation_confirmation"] = (
+                send_donation_confirmation,
+                "send_donation_confirmation",
+                send_donation_confirmation.short_description,
+            )
 
         return actions
 
@@ -803,6 +800,12 @@ class UserAdmin(
             AutocompleteFilterFactory("Podporující ZČ", "basic_section_support")
         ),
         ("donor", on_visible_donors(BooleanFieldListFilter, "is_public")),
+        (
+            "donor",
+            on_visible_donors(
+                BooleanFieldListFilter, "do_not_send_donation_confirmation"
+            ),
+        ),
         list_filter_extra_title("Dary"),
         (
             "donor",
