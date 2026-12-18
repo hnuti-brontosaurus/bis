@@ -229,6 +229,7 @@ export const ParticipantsStep: FC<{
             createUser={createUser}
             updateUser={updateUser}
             otherOrganizers={event.other_organizers}
+            cooks={event.cooks}
           />
         </>
       )}

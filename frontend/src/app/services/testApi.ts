@@ -3077,6 +3077,7 @@ export type Event = {
   administration_units: number[]
   main_organizer: string
   other_organizers?: User[]
+  cooks?: User[]
   is_attendance_list_required?: boolean
   organizers_note?: string
   duration: number
@@ -3484,6 +3485,7 @@ export type PatchedEvent = {
   administration_units?: number[]
   main_organizer?: string
   other_organizers?: User[]
+  cooks?: User[]
   is_attendance_list_required?: boolean
   organizers_note?: string
   duration?: number

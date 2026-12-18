@@ -69,6 +69,7 @@ export type InitialEventData = Overwrite<
   {
     main_organizer: User
     other_organizers: User[]
+    cooks: User[]
     location?: Location
   }
 >
@@ -129,6 +130,7 @@ const shapes = {
   organizers: [
     'main_organizer',
     'other_organizers',
+    'cooks',
     // 'contactPersonIsMainOrganizer', // TODO maybe will be useful (see OrganizerStep)
     'propagation.organizers',
     'propagation.contact_name',
@@ -185,9 +187,21 @@ const initialData2form = (
   data?: Partial<InitialEventData>,
 ): Partial<EventFormShape> => {
   const returnData: Partial<EventFormShape> = merge(
-    { number_of_sub_events: 1 },
+    { number_of_sub_events: 1, cooks: [] },
     data,
   ) as Partial<EventFormShape>
+
+  // the main organizer and the cooks are in the team, but the form lists
+  // them only in their own pickers; form2finalData puts them back
+  if (returnData.other_organizers) {
+    const listedElsewhere = [
+      data?.main_organizer?.id,
+      ...(data?.cooks ?? []).map(({ id }) => id),
+    ]
+    returnData.other_organizers = returnData.other_organizers.filter(
+      ({ id }) => !listedElsewhere.includes(id),
+    )
+  }
 
   const registrationMethod = getRegistrationMethodBeforeFull(
     merge({ registration: null }, data),
@@ -224,10 +238,11 @@ const form2finalData = (data: EventFormShape): SubmitShape => {
       // map users to user ids
       main_organizer: data.main_organizer.id,
       other_organizers: uniq(
-        data.other_organizers
-          .map(({ id }) => id)
-          .concat([data.main_organizer.id]),
+        [...data.other_organizers, ...data.cooks, data.main_organizer].map(
+          ({ id }) => id,
+        ),
       ),
+      cooks: data.cooks.map(({ id }) => id),
     },
   )
 

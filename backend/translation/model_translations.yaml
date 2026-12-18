@@ -248,6 +248,7 @@ Event:
     administration_units: Organizační jednotky
     main_organizer: Hlavní organizátor
     other_organizers: Další organizátoři
+    cooks: Kuchařstvo
     is_attendance_list_required: Je prezenční listina vyžadována?
     vip_propagation: Je akce propagována v rámci VIP propagace?
     organizers_note:

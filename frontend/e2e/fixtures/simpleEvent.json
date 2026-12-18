@@ -21,6 +21,7 @@
   "administration_units": [1],
   "main_organizer": "00000000-0000-0000-0000-000000000000",
   "other_organizers": ["00000000-0000-0000-0000-000000000000"],
+  "cooks": [],
   "is_attendance_list_required": false,
   "internal_note": "",
   "duration": 1,

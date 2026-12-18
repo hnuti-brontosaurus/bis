@@ -33,6 +33,7 @@ export const Participants: FC<{
   eventId: number
   eventName: string
   otherOrganizers: original.User[] | undefined
+  cooks: original.User[]
   chooseHighlightedParticipant: (id: string | undefined) => void
   highlightedParticipant?: string
   participantsMap?: { [s: string]: string[] }
@@ -47,6 +48,7 @@ export const Participants: FC<{
   eventId,
   eventName,
   otherOrganizers,
+  cooks,
   highlightedParticipant,
   chooseHighlightedParticipant,
   participantsMap,
@@ -382,7 +384,11 @@ export const Participants: FC<{
                         <td>{participant.phone}</td>
                         <td>{participant.email}</td>
                         <td>
-                          <div className={styles.org}>ORG</div>
+                          <div className={styles.org}>
+                            {cooks.some(({ id }) => id === participant.id)
+                              ? 'KUCHAŘ'
+                              : 'ORG'}
+                          </div>
                         </td>
                         <td>
                           <div className={styles.actionCell}>

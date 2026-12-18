@@ -337,6 +337,7 @@ SENSITIVITY = {
             "shared_folder_url",
             "main_organizer",
             "other_organizers",
+            "cooks",
             "created_by",
             "created_at",
             "closed_at",

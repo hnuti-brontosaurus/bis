@@ -769,6 +769,7 @@ class EventSerializer(ModelSerializer):
             "administration_units",
             "main_organizer",
             "other_organizers",
+            "cooks",
             "is_attendance_list_required",
             "organizers_note",
             "duration",
