@@ -1,5 +1,6 @@
 import { useAppSelector } from 'app/hooks'
 import { selectAuthToken } from 'features/auth/authSlice'
+import { useShowMessage } from 'features/systemMessage/useSystemMessage'
 import { useState } from 'react'
 
 /**
@@ -11,26 +12,38 @@ import { useState } from 'react'
  */
 export const useExport = <T>(getUrl: (props: T) => string) => {
   const token = useAppSelector(selectAuthToken)
+  const showMessage = useShowMessage()
   const [isLoading, setIsLoading] = useState(false)
 
   const exportFile = async (props: T) => {
     setIsLoading(true)
-    const response = await fetch(getUrl(props), {
-      // Make request to API endpoint
-      method: 'GET',
-      headers: { authorization: `Token ${token}` },
-    })
+    try {
+      const response = await fetch(getUrl(props), {
+        method: 'GET',
+        headers: { authorization: `Token ${token}` },
+      })
 
-    const blob = await response.blob() // Get response data as blob
-    const url = globalThis.URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url // Set the link's href attribute to the download URL
-    link.download = getFileName(response)
+      if (!response.ok) {
+        showMessage({
+          type: 'error',
+          message: 'Soubor se nepodařilo stáhnout',
+          detail: `Server odpověděl ${response.status}, zkus to prosím znovu.`,
+        })
+        return
+      }
 
-    document.body.appendChild(link) // Add the link to the document body
-    link.click() // Click the link to start the download
-    document.body.removeChild(link)
-    setIsLoading(false)
+      const blob = await response.blob()
+      const url = globalThis.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = getFileName(response)
+
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   return [exportFile, { isLoading }] as const
