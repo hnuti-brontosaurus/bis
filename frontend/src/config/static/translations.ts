@@ -4,7 +4,7 @@
 //
 // It is regenerated from backend/translation/{model,string}_translations.yaml
 // by backend/translation/generate_translations.py whenever the yamls change.
-// source-hash: 5c0d1fb5c3a0e661
+// source-hash: 043e48465c023cbe
 
 export const baseAddress = { _name: 'Adresa', _name_plural: 'Adresa' } as const
 
@@ -265,6 +265,7 @@ export const event = {
   administration_units: 'Organizační jednotky',
   main_organizer: 'Hlavní organizátor',
   other_organizers: 'Další organizátoři',
+  cooks: 'Kuchařstvo',
   is_attendance_list_required: 'Je prezenční listina vyžadována?',
   vip_propagation: 'Je akce propagována v rámci VIP propagace?',
   organizers_note: [

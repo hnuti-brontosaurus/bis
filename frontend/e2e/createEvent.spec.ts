@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import type { Location } from '../src/app/services/bisTypes'
 import { asset, fixture, mock } from './support/api'
 import { mockCategories, mockCurrentUser, mockFullEvent } from './support/mocks'
@@ -29,6 +29,33 @@ const next = (page: Page) =>
 
 const submit = (page: Page) =>
   page.locator('[type=submit]', { hasText: 'Uložit' }).last().click()
+
+const fieldOf = (page: Page, name: string) =>
+  page.locator('[class^=FormInputError-module__inputWrapper]', {
+    has: page.locator(`[name=${name}]`),
+  })
+
+/** react-select numbers its inputs in mount order, which the steps shift */
+const reactSelectNumberOf = async (field: Locator) => {
+  const id = await field.locator('input[id^=react-select-]').getAttribute('id')
+  return Number(/^react-select-(\d+)-input$/.exec(id ?? '')?.[1])
+}
+
+/**
+ * The search list's batch query has not filled in the profile, the lookup
+ * of the picked user finds it
+ */
+const mockVisibleUser = (page: Page, user: Record<string, unknown>) =>
+  mock(page, { method: 'GET', pathname: '/api/frontend/users/' }, request => {
+    const searchIds =
+      new URL(request.url()).searchParams.get('_search_id')?.split(',') ?? []
+    return {
+      body: {
+        results:
+          searchIds.length === 1 ? [{ ...user, _search_id: searchIds[0] }] : [],
+      },
+    }
+  })
 
 const pickFromReactSelect = async (
   page: Page,
@@ -705,50 +732,65 @@ test.describe('create event', () => {
     })
   })
 
+  test('lists the main organizer and the cooks only in their own pickers', async ({
+    page,
+  }) => {
+    const mainOrganizer = fixture('organizer')
+    const teamMember = { id: '1111', display_name: 'Team Member' }
+    const cook = { id: '2222', display_name: 'Kitchen Cook' }
+    const event = fixture('event')
+    event.main_organizer = mainOrganizer.id
+    event.other_organizers = [mainOrganizer.id, teamMember.id, cook.id]
+    event.cooks = [cook.id]
+    await mockFullEvent(page)
+    await mock(
+      page,
+      { method: 'GET', pathname: '/api/frontend/events/1000/' },
+      { body: event },
+    )
+    await mock(
+      page,
+      { method: 'GET', pathname: '/api/frontend/users/' },
+      { body: { results: [mainOrganizer, teamMember, cook] } },
+    )
+
+    await page.goto('/org/akce/vytvorit?klonovat=1000')
+    await page
+      .locator('button', { hasText: 'organizátorský tým' })
+      .first()
+      .click()
+
+    const team = fieldOf(page, 'other_organizers')
+    await expect(fieldOf(page, 'main_organizer')).toContainText(
+      mainOrganizer.display_name,
+    )
+    await expect(team).toContainText('Team Member')
+    await expect(team).not.toContainText(mainOrganizer.display_name)
+    await expect(team).not.toContainText('Kitchen Cook')
+    await expect(fieldOf(page, 'cooks')).toContainText('Kitchen Cook')
+  })
+
   test.describe('organizer team and creator', () => {
     test('user should be pre-filled in team', async ({ page }) => {
       await fillForm(page)
-      await expect(
-        page.locator('[class^=FormInputError-module__inputWrapper]', {
-          has: page.locator('[name=other_organizers]'),
-        }),
-      ).toContainText('Nickname (FirstName LastName)')
+      await expect(fieldOf(page, 'other_organizers')).toContainText(
+        'Nickname (FirstName LastName)',
+      )
     })
 
     test('picks a user they can see without asking for a birthday', async ({
       page,
     }) => {
       await openTeamStep(page)
-      // the list's batch query has not filled in the profile, the lookup of
-      // the picked user finds it
-      await mock(
-        page,
-        { method: 'GET', pathname: '/api/frontend/users/' },
-        request => {
-          const searchIds =
-            new URL(request.url()).searchParams.get('_search_id')?.split(',') ??
-            []
-          return {
-            body: {
-              results:
-                searchIds.length === 1
-                  ? [
-                      {
-                        id: '1345',
-                        _search_id: searchIds[0],
-                        first_name: 'Visible',
-                        last_name: 'User',
-                        display_name: 'Visible User',
-                        birthday: '2000-01-01',
-                        qualifications: [],
-                        memberships: [{ year: 2123 }],
-                      },
-                    ]
-                  : [],
-            },
-          }
-        },
-      )
+      await mockVisibleUser(page, {
+        id: '1345',
+        first_name: 'Visible',
+        last_name: 'User',
+        display_name: 'Visible User',
+        birthday: '2000-01-01',
+        qualifications: [],
+        memberships: [{ year: 2123 }],
+      })
 
       await pickFromReactSelect(
         page,
@@ -820,11 +862,9 @@ test.describe('create event', () => {
         page,
       }) => {
         await fillForm(page)
-        await expect(
-          page.locator('[class^=FormInputError-module__inputWrapper]', {
-            has: page.locator('[name=other_organizers]'),
-          }),
-        ).toContainText('Nickname (FirstName LastName)')
+        await expect(fieldOf(page, 'other_organizers')).toContainText(
+          'Nickname (FirstName LastName)',
+        )
 
         const createEvent = await mock(
           page,
@@ -836,6 +876,39 @@ test.describe('create event', () => {
 
         await createEvent.first()
       })
+    })
+
+    test('saves a cook as a member of the team', async ({ page }) => {
+      await fillForm(page)
+      await mockVisibleUser(page, {
+        id: '1345',
+        first_name: 'Cook',
+        last_name: 'User',
+        display_name: 'Cook User',
+        birthday: '2000-01-01',
+        qualifications: [],
+        memberships: [],
+      })
+      const cooks = fieldOf(page, 'cooks')
+      await pickFromReactSelect(
+        page,
+        await reactSelectNumberOf(cooks),
+        ['ArrowDown', 'Enter'],
+        'displayname2',
+        { force: true },
+      )
+      await expect(cooks).toContainText('Cook User')
+
+      const createEvent = await mock(
+        page,
+        { method: 'POST', pathname: '/api/frontend/events/' },
+        { body: { id: 1000 } },
+      )
+      await submit(page)
+
+      const { body } = await createEvent.first()
+      expect(body.cooks).toEqual(['1345'])
+      expect(body.other_organizers).toContain('1345')
     })
 
     test.describe('user is administration unit', () => {

@@ -87,6 +87,11 @@ class Event(SearchMixin, m.Model):
     other_organizers = m.ManyToManyField(
         User, related_name="events_where_was_organizer", blank=True
     )
+    cooks = m.ManyToManyField(
+        User,
+        related_name="events_where_was_cook",
+        blank=True,
+    )
     created_by = m.ForeignKey(
         User, on_delete=PROTECT, related_name="created_events", null=True
     )

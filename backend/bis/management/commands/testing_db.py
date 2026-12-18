@@ -226,6 +226,7 @@ class Command(BaseCommand):
         program_slug: str = "nature",
         intended_for_slug: str = "for_all",
         other_organizers: list[User] | None = None,
+        cooks: list[User] | None = None,
         location_name: str = "Online",
         is_canceled: bool = False,
         is_closed: bool | None = None,
@@ -259,6 +260,9 @@ class Command(BaseCommand):
 
         if other_organizers:
             event.other_organizers.set(other_organizers)
+
+        if cooks:
+            event.cooks.set(cooks)
 
         if not isinstance(administration_units, (list, tuple)):
             administration_units = [administration_units]
@@ -751,6 +755,7 @@ class Command(BaseCommand):
                 basic_section,
                 main_organizer,
                 other_organizers=other_organizers,
+                cooks=other_organizers[:1] if event_number % 3 == 0 else None,
                 participants=participants,
                 category_slug=category_slug,
             )

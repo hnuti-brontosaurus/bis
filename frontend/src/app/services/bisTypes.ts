@@ -65,6 +65,7 @@ export type FullEvent = Assign<
     {
       main_organizer: User // in older events, main_organizer may be missing
       other_organizers: User[]
+      cooks: User[]
       location: Location | undefined
     }
   >,

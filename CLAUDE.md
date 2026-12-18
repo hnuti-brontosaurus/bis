@@ -664,6 +664,15 @@ whose rows depend on the viewer (`needs_viewer`, the user's donor) is built in
 which the MCP export and nested serializers use; the sections chosen are keyed
 by serializer class, so a nested one keeps its defaults.
 
+### Event organizers
+An event's team is `other_organizers`, the main organizer included. `cooks`
+(Kuchařstvo) is a subset of it, so cooks get every organizer's rights through
+the team. The event form shows each person in one picker only and puts the
+main organizer and the cooks back into the team on submit (`EventForm.tsx`);
+`event/signals.py` keeps the same as a backstop for any other write: a new
+main organizer or cook joins the team, and whoever leaves the team leaves the
+cooks. The admin shows all three read-only.
+
 ### Donors and fundraising campaigns
 A `Donor` is a one-to-one profile of a `User`, edited as a section of the user
 admin form (`DonorAdminInline` with its companies, variable symbols, pledges and

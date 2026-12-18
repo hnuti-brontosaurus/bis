@@ -9,7 +9,7 @@ import {
   Loading,
 } from 'components'
 import DOMPurify from 'dompurify'
-import type { FullEvent } from 'app/services/bisTypes'
+import type { FullEvent, User } from 'app/services/bisTypes'
 import { useTitle } from 'hooks/title'
 import { useAllowedToCreateEvent } from 'hooks/useAllowedToCreateEvent'
 import { useCancelEvent, useRestoreCanceledEvent } from 'hooks/useCancelEvent'
@@ -38,6 +38,9 @@ import {
 import { ExportFilesButton } from 'org/components'
 import { ExportParticipantsButton } from 'org/components/ExportParticipantsButton'
 import styles from './ViewEvent.module.scss'
+
+const joinNames = (users: User[]) =>
+  users.map(user => `${user.first_name} ${user.last_name}`).join(', ')
 
 export const ViewEvent = ({ readonly }: { readonly?: boolean }) => {
   const params = useParams()
@@ -71,6 +74,14 @@ export const ViewEvent = ({ readonly }: { readonly?: boolean }) => {
   if (isEventRestoring) return <Loading>Obnovujeme akci</Loading>
 
   const [mainImage, ...otherImages] = [...event.images].sort(sortOrder)
+
+  const listedElsewhere = [
+    event.main_organizer?.id,
+    ...event.cooks.map(({ id }) => id),
+  ]
+  const otherTeamMembers = event.other_organizers.filter(
+    ({ id }) => !listedElsewhere.includes(id),
+  )
 
   const eventAdministrationUnits = event.administration_units.map(
     uid => administrationUnits?.results.find(au => au.id === uid)?.name ?? uid,
@@ -506,15 +517,14 @@ export const ViewEvent = ({ readonly }: { readonly?: boolean }) => {
                 </tr>
                 <tr>
                   <th>Organizační tým</th>
-                  <td>
-                    {event.other_organizers
-                      .map(
-                        organizer =>
-                          `${organizer.first_name} ${organizer.last_name}`,
-                      )
-                      .join(', ')}
-                  </td>
+                  <td>{joinNames(otherTeamMembers)}</td>
                 </tr>
+                {event.cooks.length > 0 && (
+                  <tr>
+                    <th>Kuchařstvo</th>
+                    <td>{joinNames(event.cooks)}</td>
+                  </tr>
+                )}
                 {event?.propagation ? (
                   <tr>
                     <th>Těší se na tebe</th>

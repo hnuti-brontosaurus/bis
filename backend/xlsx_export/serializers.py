@@ -498,6 +498,7 @@ class EventExportSerializer(ModelSerializer):
     administration_units = StringRelatedField(label="Organizováno", many=True)
     main_organizer = StringRelatedField(label="Hlavní org")
     other_organizers = StringRelatedField(label="Orgové", many=True)
+    cooks = StringRelatedField(label="Kuchařstvo", many=True)
     is_volunteering = ReadOnlyField(label="S dobrovolnickou prací")
     get_date = ReadOnlyField(label="Datum konání")
 
@@ -537,6 +538,7 @@ class EventExportSerializer(ModelSerializer):
                 ),
                 "administration_units",
                 "other_organizers",
+                "cooks",
                 "propagation__diets",
                 "tags",
             )
@@ -572,6 +574,7 @@ class EventExportSerializer(ModelSerializer):
             "administration_units",
             "main_organizer",
             "other_organizers",
+            "cooks",
             "is_attendance_list_required",
             "organizers_note",
             "finance",

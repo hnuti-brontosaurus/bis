@@ -259,8 +259,9 @@ export const SelectUnknownUsers = forwardRef<
   any,
   SelectObjectsProps<User | UserSearch> & {
     onBirthdayError?: (message: string) => void
+    getDisabled?: (user: User | UserSearch) => string
   }
->(({ value, onChange, onBirthdayError, ...rest }, ref) => {
+>(({ value, onChange, onBirthdayError, getDisabled, ...rest }, ref) => {
   const [searchQuery, debouncedSearchQuery, setSearchQuery] = useDebouncedState(
     1000,
     '',
@@ -296,6 +297,8 @@ export const SelectUnknownUsers = forwardRef<
         try {
           const fullUser = await readFullUser(user)
           if (!fullUser) return
+          const disabledReason = getDisabled?.(fullUser)
+          if (disabledReason) throw new Error(disabledReason)
           const updatedUsers = [...users] as User[]
           updatedUsers[userIndex] = fullUser
           return onChange(updatedUsers)
@@ -306,6 +309,7 @@ export const SelectUnknownUsers = forwardRef<
           }
         }
       }}
+      isOptionDisabled={user => Boolean(getDisabled?.(user))}
       getOptionLabel={user => user.display_name + ('id' in user ? '' : ' ?')}
       getOptionValue={user => user._search_id}
       formatOptionLabel={user =>

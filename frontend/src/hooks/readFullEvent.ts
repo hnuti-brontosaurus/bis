@@ -36,6 +36,8 @@ export const useReadFullEvent = (
         { id: event.other_organizers as unknown as string[] }
       : skipToken,
   )
+  // cooks are a part of the organizer team, so the team query loads them too
+  const cookIds = (event?.cooks ?? []) as unknown as string[]
   const locationQuery = api.endpoints.readLocation.useQuery(
     event?.location ? { id: event.location } : skipToken,
   )
@@ -71,6 +73,9 @@ export const useReadFullEvent = (
             ...eventQuery.data,
             main_organizer: mainOrganizerQuery.data as User, // in some old events this might be missing
             other_organizers: otherOrganizersQuery.data.results,
+            cooks: otherOrganizersQuery.data.results.filter(({ id }) =>
+              cookIds.includes(id),
+            ),
             images: imagesQuery.data.results,
             questions: questionsQuery.data.results,
             inquiries: inquiriesQuery.data.results,

@@ -570,6 +570,7 @@ class EventType:
     administration_units: list[AdministrationUnitType]
     main_organizer: UserType | None
     other_organizers: list[UserType]
+    cooks: list[UserType]
     created_by: UserType | None
     finance: EventFinanceType | None
     propagation: EventPropagationType | None

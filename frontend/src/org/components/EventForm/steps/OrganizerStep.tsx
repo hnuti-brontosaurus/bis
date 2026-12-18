@@ -63,6 +63,15 @@ export const OrganizerStep = ({
   const { data: currentUser } = useCurrentUser()
 
   const showMessage = useShowMessage()
+  const showBirthdayError = useCallback(
+    (message: string) =>
+      showMessage({
+        type: 'error',
+        message: 'Nepodařilo se přidat uživatele',
+        detail: message,
+      }),
+    [showMessage],
+  )
 
   const getDisabledMainOrganizer = useCallback(
     (user: User | UserSearch) => {
@@ -110,13 +119,19 @@ export const OrganizerStep = ({
    */
   useEffect(() => {
     const subscription = watch((data, { name }) => {
-      if (name === 'main_organizer' || name === 'other_organizers') {
+      if (
+        name === 'main_organizer' ||
+        name === 'other_organizers' ||
+        name === 'cooks'
+      ) {
         const mainOrganizer = get(data, 'main_organizer')
         const otherOrganizers = get(data, 'other_organizers', [])
+        const cooks = get(data, 'cooks', [])
 
-        const team = uniqBy([mainOrganizer, ...otherOrganizers], 'id').filter(
-          org => Boolean(org),
-        ) as User[]
+        const team = uniqBy(
+          [mainOrganizer, ...otherOrganizers, ...cooks],
+          'id',
+        ).filter(org => Boolean(org)) as User[]
 
         const teamString = joinAnd(
           team.map(org => org.nickname || org.first_name),
@@ -129,13 +144,57 @@ export const OrganizerStep = ({
     return subscription.unsubscribe
   }, [getValues, setValue, watch])
 
+  /**
+   * Keep each person in one picker: the main organizer leaves the team,
+   * and picking a team member as a cook moves them to Kuchařstvo, and the
+   * other way round
+   */
+  useEffect(() => {
+    const dropUsers = (
+      field: 'other_organizers' | 'cooks',
+      ids: (string | undefined)[],
+    ) => {
+      const users = getValues(field)
+      const remaining = users.filter(({ id }) => !ids.includes(id))
+      if (remaining.length !== users.length) setValue(field, remaining)
+    }
+    const subscription = watch((data, { name }) => {
+      if (name === 'main_organizer')
+        dropUsers('other_organizers', [data.main_organizer?.id])
+      if (name === 'cooks')
+        dropUsers(
+          'other_organizers',
+          get(data, 'cooks', []).map(user => user?.id),
+        )
+      if (name === 'other_organizers')
+        dropUsers(
+          'cooks',
+          get(data, 'other_organizers', []).map(user => user?.id),
+        )
+    })
+    return subscription.unsubscribe
+  }, [getValues, setValue, watch])
+
+  const getDisabledTeamMember = useCallback(
+    (user: User | UserSearch) =>
+      'id' in user && user.id === getValues('main_organizer')?.id
+        ? 'Už je hlavní organizátor/ka.'
+        : '',
+    [getValues],
+  )
+
   // trigger validation of organizer team when main_organizer is changed
   // to check whether current user is in the team
   useEffect(() => {
     const subscription = watch((data, { name }) => {
       if (methods.formState.isSubmitted) {
-        if (name === 'main_organizer') trigger('other_organizers')
-        if (name === 'main_organizer' || name === 'other_organizers')
+        if (name === 'main_organizer' || name === 'cooks')
+          trigger('other_organizers')
+        if (
+          name === 'main_organizer' ||
+          name === 'other_organizers' ||
+          name === 'cooks'
+        )
           trigger('propagation.organizers')
         if (name === 'propagation.contact_email')
           trigger('propagation.contact_phone')
@@ -226,13 +285,7 @@ export const OrganizerStep = ({
                   render={({ field }) => (
                     <SelectUnknownUser
                       {...field}
-                      onBirthdayError={message =>
-                        showMessage({
-                          type: 'error',
-                          message: 'Nepodařilo se přidat uživatele',
-                          detail: message,
-                        })
-                      }
+                      onBirthdayError={showBirthdayError}
                       getDisabled={getDisabledMainOrganizer}
                       getLabel={getMainOrganizerLabel}
                     />
@@ -254,23 +307,18 @@ export const OrganizerStep = ({
                   render={({ field }) => (
                     <SelectUnknownUsers
                       {...field}
-                      onBirthdayError={message =>
-                        showMessage({
-                          type: 'error',
-                          message: 'Nepodařilo se přidat uživatele',
-                          detail: message,
-                        })
-                      }
+                      onBirthdayError={showBirthdayError}
+                      getDisabled={getDisabledTeamMember}
                     />
                   )}
                   rules={{
                     validate: organizers => {
                       const isMainOrganizer =
                         getValues('main_organizer')?.id === currentUser.id
-                      const isOrganizer =
-                        organizers.findIndex(
-                          org => org.id === currentUser.id,
-                        ) >= 0
+                      const isOrganizer = [
+                        ...organizers,
+                        ...getValues('cooks'),
+                      ].some(org => org.id === currentUser.id)
                       // people with zc access can save without being in team
                       // this will be really painful though
                       // they can save event which they won't be allowed to read :(
@@ -289,6 +337,25 @@ export const OrganizerStep = ({
                 />
               </FormInputError>
             </FullSizeElement>
+            <FormSubsection
+              header="Kuchařstvo"
+              help="Kdo na akci vaří. Kuchaři patří do organizačního týmu, mají stejná práva i pojištění."
+            >
+              <FullSizeElement>
+                <FormInputError>
+                  <Controller
+                    name="cooks"
+                    control={control}
+                    render={({ field }) => (
+                      <SelectUnknownUsers
+                        {...field}
+                        onBirthdayError={showBirthdayError}
+                      />
+                    )}
+                  />
+                </FormInputError>
+              </FullSizeElement>
+            </FormSubsection>
             {!isNotOnWeb && (
               <FormSubsection
                 header="Těší se na Tebe..."

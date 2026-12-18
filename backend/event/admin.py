@@ -135,7 +135,6 @@ class EventAdmin(QuerySearchMixin, PermissionMixin, NestedModelAdmin):
         EventRegistrationAdmin,
         EventRecordAdmin,
     )
-    filter_horizontal = ("other_organizers",)
 
     def has_add_permission(self, request, obj=None):
         return False
@@ -264,14 +263,17 @@ class EventAdmin(QuerySearchMixin, PermissionMixin, NestedModelAdmin):
 
     date_hierarchy = "start"
     search_fields = Event.get_search_fields()
-    readonly_fields = "duration", "created_by", "created_at", "closed_at"
-
-    autocomplete_fields = (
+    readonly_fields = (
+        "duration",
+        "created_by",
+        "created_at",
+        "closed_at",
         "main_organizer",
         "other_organizers",
-        "location",
-        "administration_units",
+        "cooks",
     )
+
+    autocomplete_fields = "location", "administration_units"
 
     exclude = "_import_id", "_search_field", "shared_folder_url"
 
@@ -284,8 +286,8 @@ class EventAdmin(QuerySearchMixin, PermissionMixin, NestedModelAdmin):
                 super().clean()
                 if not events.may_organize(
                     _self.cleaned_data.get("administration_units", []),
-                    _self.cleaned_data.get("main_organizer"),
-                    _self.cleaned_data.get("other_organizers", []).all(),
+                    _self.instance.main_organizer,
+                    _self.instance.other_organizers.all(),
                 ):
                     raise ValidationError(
                         "Akci musíš vytvořit pod svou organizační jednotkou nebo "
