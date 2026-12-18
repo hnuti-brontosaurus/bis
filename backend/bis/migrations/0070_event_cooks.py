@@ -5,7 +5,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     dependencies = [
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
-        ("event", "0027_backfill_attendance_list_type"),
+        ("bis", "0069_is_bot_help_text"),
     ]
 
     operations = [
